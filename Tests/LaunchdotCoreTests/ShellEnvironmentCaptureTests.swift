@@ -41,13 +41,16 @@ final class ShellEnvironmentCaptureTests: XCTestCase {
 
     func testCaptureTimesOutAndKillsTheShell() async throws {
         let temp = try TempDirectory()
-        let shell = try fakeShell("exec sleep 30", in: temp)
+        let shell = try fakeShell("trap '' TERM; sleep 30", in: temp)
+        let timeout = Duration.milliseconds(300)
+        let started = ContinuousClock.now
         do {
-            _ = try await ShellEnvironmentCapture.capture(shell: shell, timeout: .milliseconds(300))
+            _ = try await ShellEnvironmentCapture.capture(shell: shell, timeout: timeout)
             XCTFail("expected a timeout")
         } catch {
             XCTAssertEqual(error as? ShellCaptureError, .timedOut)
         }
+        XCTAssertLessThan(ContinuousClock.now - started, timeout + .milliseconds(1500))
     }
 
     func testCaptureWithoutMarkerThrows() async throws {
