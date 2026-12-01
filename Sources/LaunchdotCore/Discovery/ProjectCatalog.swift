@@ -143,13 +143,26 @@ public actor ProjectCatalog {
     }
 
     private func replaceSubtrees(of jobs: [ScanJob]) async {
-        let scans = await runScans(jobs)
+        let scans = await runScans(withNestedExtras(jobs))
         guard !Task.isCancelled else { return }
         for scan in scans {
             removeSubtree(at: scan.folder.path)
             scan.results.forEach(record)
         }
         commit()
+    }
+
+    private func withNestedExtras(_ jobs: [ScanJob]) -> [ScanJob] {
+        var scheduled = Set(jobs.map(\.folder.path))
+        var expanded = jobs
+        for job in jobs {
+            let prefix = job.folder.path + "/"
+            for extra in extraFolders where extra.path.hasPrefix(prefix) && !scheduled.contains(extra.path) {
+                scheduled.insert(extra.path)
+                expanded.append(ScanJob(folder: extra, maxDepth: scanDepth))
+            }
+        }
+        return expanded
     }
 
     private func runScans(_ jobs: [ScanJob]) async -> [SubtreeScan] {
