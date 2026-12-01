@@ -21,7 +21,7 @@ public struct Project: Identifiable, Hashable, Codable, Sendable {
         self.usesFVM = usesFVM
     }
 
-    public var id: String { root.path }
+    public var id: String { runDirectory.path }
 
     public var runDirectory: URL {
         guard let workingDirectory else { return root }

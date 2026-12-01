@@ -7,8 +7,14 @@ let package = Package(
     products: [
         .library(name: "LaunchdotCore", targets: ["LaunchdotCore"])
     ],
+    dependencies: [
+        .package(url: "https://github.com/jpsim/Yams.git", from: "5.1.3")
+    ],
     targets: [
-        .target(name: "LaunchdotCore"),
+        .target(
+            name: "LaunchdotCore",
+            dependencies: [.product(name: "Yams", package: "Yams")]
+        ),
         .testTarget(
             name: "LaunchdotCoreTests",
             dependencies: ["LaunchdotCore"],
