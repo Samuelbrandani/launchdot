@@ -25,7 +25,7 @@ struct ProjectScanner: Sendable {
     func scan(root: URL, maxDepth: Int) async -> [FolderResult] {
         var results: [FolderResult] = []
         var pending: [(folder: URL, depth: Int)] = [(URL(fileURLWithPath: root.path, isDirectory: true), 0)]
-        while let (folder, depth) = pending.popLast() {
+        while !Task.isCancelled, let (folder, depth) = pending.popLast() {
             if let result = await identify(folder) {
                 results.append(result)
                 continue

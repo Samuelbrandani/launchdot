@@ -154,4 +154,69 @@ final class ProjectCatalogTests: XCTestCase {
         let entries = await catalog.entries
         XCTAssertTrue(entries.isEmpty)
     }
+
+    private func makeGatedCatalog(_ temp: TempDirectory, roots: [String], gate: DetectionGate) throws -> ProjectCatalog {
+        for root in roots {
+            try temp.makeDirectory(root)
+        }
+        return ProjectCatalog(
+            roots: roots.map { temp.path($0) },
+            extraProjects: [],
+            detectors: [GatedDetector(gate: gate)],
+            cacheURL: temp.path("cache/catalog.json"),
+            scanDepth: 4
+        )
+    }
+
+    func testAddDuringInFlightScanIsNotDropped() async throws {
+        let temp = try TempDirectory()
+        try temp.marker("ws/\(GatedDetector.gatedFolderName)")
+        try temp.marker("elsewhere/gamma")
+        let gate = DetectionGate()
+        let catalog = try makeGatedCatalog(temp, roots: ["ws"], gate: gate)
+
+        let scanning = Task { await catalog.scan() }
+        try await eventually { await gate.entered }
+        let adding = Task { await catalog.add(folder: temp.path("elsewhere/gamma")) }
+        try await Task.sleep(for: .milliseconds(150))
+        await gate.open()
+        await scanning.value
+        await adding.value
+
+        let names = await catalog.entries.map(\.project.name)
+        XCTAssertEqual(names, ["gamma", GatedDetector.gatedFolderName])
+        let data = try Data(contentsOf: temp.path("cache/catalog.json"))
+        let file = try JSONDecoder().decode(CatalogCacheFile.self, from: data)
+        XCTAssertEqual(file.entries.map(\.project.name), ["gamma", GatedDetector.gatedFolderName])
+    }
+
+    func testCancelledScanStopsWalkingAndKeepsPreviousSnapshot() async throws {
+        let temp = try TempDirectory()
+        try temp.marker("ws/kept")
+        try temp.marker("ws2/other")
+        let gate = DetectionGate()
+        let catalog = try makeGatedCatalog(temp, roots: ["ws", "ws2"], gate: gate)
+        await gate.open()
+        await catalog.scan()
+        let before = await catalog.entries
+        let cacheBefore = try Data(contentsOf: temp.path("cache/catalog.json"))
+
+        let blocked = DetectionGate()
+        try temp.remove("ws/kept")
+        try temp.marker("ws/\(GatedDetector.gatedFolderName)")
+        let slowCatalog = try makeGatedCatalog(temp, roots: ["ws", "ws2"], gate: blocked)
+        let scanning = Task { await slowCatalog.scan() }
+        try await eventually { await blocked.entered }
+        scanning.cancel()
+        await blocked.open()
+        await scanning.value
+
+        let visited = await blocked.visited
+        XCTAssertFalse(visited.contains("ws2"))
+        XCTAssertFalse(visited.contains("other"))
+        let after = await slowCatalog.entries
+        XCTAssertEqual(after, before)
+        let cacheAfter = try Data(contentsOf: temp.path("cache/catalog.json"))
+        XCTAssertEqual(cacheAfter, cacheBefore)
+    }
 }
