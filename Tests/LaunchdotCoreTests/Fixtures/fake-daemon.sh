@@ -55,8 +55,10 @@ while IFS= read -r line; do
     *'"device.getDevices"'*)
       log "device.getDevices"
       echo '[{"id":'"${request_id}"',"result":['"${IPHONE}"','"${CHROME}"']}]'
-      echo '[{"event":"device.added","params":'"${PIXEL}"'}]'
-      echo '[{"event":"device.removed","params":'"${CHROME}"'}]'
+      if [ "${FAKE_DAEMON_VARIANT}" != "alt" ]; then
+        echo '[{"event":"device.added","params":'"${PIXEL}"'}]'
+        echo '[{"event":"device.removed","params":'"${CHROME}"'}]'
+      fi
       ;;
     *'"emulator.getEmulators"'*)
       log "emulator.getEmulators"

@@ -88,6 +88,19 @@ final class DeviceCatalogTests: XCTestCase {
         await pool.shutdown()
     }
 
+    func testFailureOfOneSDKSurvivesSuccessOfAnother() async throws {
+        let fixture = try FakeDaemonFixture()
+        let pool = makePool(fixture.environment)
+        let catalog = DeviceCatalog(pool: pool, cacheURL: makeCacheURL())
+        let broken = FlutterSDK(invocation: ["/nonexistent/flutter-binary"], workingDirectory: FileManager.default.temporaryDirectory)
+        catalog.setInterest(.panelOpen, active: true, sdk: broken)
+        try await eventually { await MainActor.run { catalog.discoveryFailure != nil } }
+        catalog.setInterest(.panelOpen, active: true, sdk: fixture.sdk)
+        try await eventually { await MainActor.run { catalog.devices.map(\.id) == ["sim-1", "emulator-5554"] } }
+        XCTAssertNotNil(catalog.discoveryFailure)
+        await pool.shutdown()
+    }
+
     func testWarmUpStartsDaemonAndIdleShutdownFollows() async throws {
         let fixture = try FakeDaemonFixture()
         let pool = makePool(fixture.environment, idleTimeout: .milliseconds(300))
@@ -104,7 +117,7 @@ final class DeviceCatalogTests: XCTestCase {
         catalog.setInterest(.panelOpen, active: true, sdk: fixture.sdk)
         catalog.setInterest(.panelOpen, active: true, sdk: fixture.alternateSDK)
         try await eventually { fixture.logLines.filter { $0 == "start daemon" }.count == 2 }
-        try await eventually { await MainActor.run { catalog.devices.map(\.id) == ["sim-1", "emulator-5554"] } }
+        try await eventually { await MainActor.run { catalog.devices.map(\.id) == ["chrome", "sim-1", "emulator-5554"] } }
         await pool.shutdown()
     }
 
@@ -120,6 +133,7 @@ final class DeviceCatalogTests: XCTestCase {
         catalog.setInterest(.panelOpen, active: true, sdk: fixture.sdk)
         try await eventually { await MainActor.run { catalog.discoveryFailure == DeviceCatalog.daemonGaveUpMessage } }
         XCTAssertEqual(fixture.startCount, 5)
+        XCTAssertTrue(catalog.devices.allSatisfy { $0.state == .offline })
         await pool.shutdown()
     }
 }

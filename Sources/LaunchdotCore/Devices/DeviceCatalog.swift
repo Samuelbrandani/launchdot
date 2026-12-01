@@ -13,7 +13,11 @@ public final class DeviceCatalog {
 
     public private(set) var devices: [Device]
     public private(set) var emulators: [Emulator]
-    public private(set) var discoveryFailure: String?
+    public var discoveryFailure: String? {
+        failures.values.sorted().first
+    }
+
+    private var failures: [FlutterSDK: String] = [:]
 
     @ObservationIgnored private let pool: DaemonPool
     @ObservationIgnored private let cacheStore: DeviceCacheStore
@@ -64,15 +68,16 @@ public final class DeviceCatalog {
         do {
             daemon = try await pool.daemon(for: sdk)
         } catch {
-            discoveryFailure = String(describing: error)
+            failures[sdk] = String(describing: error)
             return
         }
+        reconcile(sdk)
         do {
             emulators = try await daemon.emulators()
-            discoveryFailure = nil
+            failures[sdk] = nil
             persist()
         } catch {
-            discoveryFailure = String(describing: error)
+            failures[sdk] = String(describing: error)
         }
         await pool.release(sdk)
     }
@@ -120,10 +125,10 @@ public final class DeviceCatalog {
                 throw error
             }
             holding[sdk] = daemon
-            discoveryFailure = nil
+            failures[sdk] = nil
             return true
         } catch {
-            discoveryFailure = String(describing: error)
+            failures[sdk] = String(describing: error)
             return false
         }
     }
@@ -135,7 +140,10 @@ public final class DeviceCatalog {
     }
 
     private func handleGiveUp(_ sdk: FlutterSDK) async {
-        discoveryFailure = Self.daemonGaveUpMessage
+        failures[sdk] = Self.daemonGaveUpMessage
+        if let stale = devicesBySDK[sdk] {
+            apply(stale.map { $0.settingState(.offline) }, from: sdk)
+        }
         guard holding.removeValue(forKey: sdk) != nil else { return }
         await pool.release(sdk)
     }

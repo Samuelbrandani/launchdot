@@ -8,6 +8,10 @@ enum FakeDaemonMode: String {
     case crash
 }
 
+enum FakeDaemonVariant: String {
+    case alternate = "alt"
+}
+
 struct FakeDaemonFixture {
     let sdk: FlutterSDK
     let alternateSDK: FlutterSDK
@@ -19,7 +23,10 @@ struct FakeDaemonFixture {
         let invocation = ["/bin/bash", script.path]
         logURL = FileManager.default.temporaryDirectory.appendingPathComponent("fake-daemon-\(UUID().uuidString).log")
         sdk = FlutterSDK(invocation: invocation, workingDirectory: FileManager.default.temporaryDirectory)
-        alternateSDK = FlutterSDK(invocation: invocation, workingDirectory: URL(fileURLWithPath: "/tmp"))
+        alternateSDK = FlutterSDK(
+            invocation: ["FAKE_DAEMON_VARIANT=\(FakeDaemonVariant.alternate.rawValue)"] + invocation,
+            workingDirectory: URL(fileURLWithPath: "/tmp")
+        )
         environment = ProcessInfo.processInfo.environment.merging([
             "FAKE_DAEMON_LOG": logURL.path,
             "FAKE_DAEMON_MODE": mode.rawValue,
