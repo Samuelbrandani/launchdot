@@ -50,9 +50,11 @@ public final class RunSession: Identifiable {
             }
         case .started(let url):
             webURL = url
+            failureSummary = nil
             status = .running
         case .reloaded(let duration):
             lastReload = duration
+            failureSummary = nil
             status = .running
         case .failed(let summary):
             failureSummary = summary

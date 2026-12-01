@@ -54,7 +54,33 @@ final class SessionStoreTests: XCTestCase {
         XCTAssertEqual(store.sessions.count, 1)
         store.dismiss(session)
         XCTAssertTrue(store.sessions.isEmpty)
-        XCTAssertEqual(handle.stopCount.value, 1)
+        try await eventually { handle.stopCount.value == 2 }
+    }
+
+    func testDismissingFailedSessionStillStopsItsProcess() async throws {
+        let handle = FakeRunHandle()
+        let store = SessionStore()
+        let session = try await store.start(project: project, target: dev, device: iPhone, provider: FakeProvider(handles: [handle]))
+        handle.emit(.started(url: nil))
+        handle.emit(.failed("Application stopped with error"))
+        try await eventually { await MainActor.run { session.status == .failed } }
+        store.dismiss(session)
+        XCTAssertTrue(store.sessions.isEmpty)
+        try await eventually { handle.stopCount.value == 1 }
+    }
+
+    func testRecoveringFromFailureClearsFailureSummary() async throws {
+        let handle = FakeRunHandle()
+        let store = SessionStore()
+        let session = try await store.start(project: project, target: dev, device: iPhone, provider: FakeProvider(handles: [handle]))
+        session.apply(.failed("Compilation failed"))
+        XCTAssertEqual(session.failureSummary, "Compilation failed")
+        session.apply(.reloaded(.milliseconds(80)))
+        XCTAssertEqual(session.status, .running)
+        XCTAssertNil(session.failureSummary)
+        session.apply(.failed("Compilation failed"))
+        session.apply(.started(url: nil))
+        XCTAssertNil(session.failureSummary)
     }
 
     func testDismissingRunningSessionStopsItsProcess() async throws {

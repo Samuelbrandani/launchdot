@@ -51,7 +51,6 @@ public final class SessionStore {
 
     public func dismiss(_ session: RunSession) {
         sessions.removeAll { $0 === session }
-        guard !session.status.isTerminal else { return }
         let handle = session.handle
         Task { await handle.stop() }
     }
