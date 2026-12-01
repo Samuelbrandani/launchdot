@@ -1,6 +1,6 @@
 import Foundation
 
-public enum ShellRCFile: String, CaseIterable, Sendable {
+public enum ShellRCFile: String, CaseIterable, Codable, Sendable {
     case zshenv = ".zshenv"
     case zprofile = ".zprofile"
     case zshrc = ".zshrc"
@@ -9,11 +9,11 @@ public enum ShellRCFile: String, CaseIterable, Sendable {
 }
 
 public struct RCFileStamp: Codable, Hashable, Sendable {
-    public let name: String
+    public let file: ShellRCFile
     public let modifiedAt: TimeInterval?
 
-    public init(name: String, modifiedAt: TimeInterval?) {
-        self.name = name
+    public init(file: ShellRCFile, modifiedAt: TimeInterval?) {
+        self.file = file
         self.modifiedAt = modifiedAt
     }
 }
@@ -24,7 +24,7 @@ public enum RCFileStamps {
             let path = home.appendingPathComponent(file.rawValue).resolvingSymlinksInPath().path
             let attributes = try? FileManager.default.attributesOfItem(atPath: path)
             let date = attributes?[.modificationDate] as? Date
-            return RCFileStamp(name: file.rawValue, modifiedAt: date?.timeIntervalSince1970)
+            return RCFileStamp(file: file, modifiedAt: date?.timeIntervalSince1970)
         }
     }
 }

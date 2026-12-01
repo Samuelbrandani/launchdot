@@ -10,9 +10,9 @@ final class RCFileStampsTests: XCTestCase {
 
         let stamps = RCFileStamps.current(home: temp.path("home"))
 
-        XCTAssertEqual(stamps.map(\.name), [".zshenv", ".zprofile", ".zshrc", ".bash_profile", ".profile"])
-        XCTAssertEqual(stamps.first { $0.name == ".zshrc" }?.modifiedAt, 1_700_000_000)
-        XCTAssertNil(stamps.first { $0.name == ".zprofile" }?.modifiedAt)
+        XCTAssertEqual(stamps.map(\.file), [.zshenv, .zprofile, .zshrc, .bashProfile, .profile])
+        XCTAssertEqual(stamps.first { $0.file == .zshrc }?.modifiedAt, 1_700_000_000)
+        XCTAssertNil(stamps.first { $0.file == .zprofile }?.modifiedAt)
     }
 
     func testStampChangesWhenFileIsTouched() throws {
@@ -35,11 +35,11 @@ final class RCFileStampsTests: XCTestCase {
         )
 
         let before = RCFileStamps.current(home: temp.path("home"))
-        XCTAssertEqual(before.first { $0.name == ".zshrc" }?.modifiedAt, 1_700_000_000)
+        XCTAssertEqual(before.first { $0.file == .zshrc }?.modifiedAt, 1_700_000_000)
 
         try temp.setModificationDate("dotfiles/zshrc", secondsSince1970: 1_700_000_500)
         let after = RCFileStamps.current(home: temp.path("home"))
-        XCTAssertEqual(after.first { $0.name == ".zshrc" }?.modifiedAt, 1_700_000_500)
+        XCTAssertEqual(after.first { $0.file == .zshrc }?.modifiedAt, 1_700_000_500)
     }
 
     func testFallbackAppendsToolDirectoriesAfterExistingPath() {
