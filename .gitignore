@@ -6,3 +6,5 @@ DerivedData/
 .swiftpm/
 .superpowers/
 .execution/
+.build/
+Package.resolved
