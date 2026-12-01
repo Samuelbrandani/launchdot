@@ -255,6 +255,23 @@ final class ProjectCatalogTests: XCTestCase {
         XCTAssertEqual(after, ["e", "top"])
     }
 
+    func testOuterRootRescanKeepsNestedRootProjectDeeperThanScanDepth() async throws {
+        let temp = try TempDirectory()
+        try temp.marker("ws/top")
+        try temp.marker("ws/inner/a/b/c/deep")
+        let catalog = try makeCatalog(temp, roots: ["ws", "ws/inner"], depth: 4)
+        await catalog.scan()
+        let before = await catalog.entries.map(\.project.name)
+        XCTAssertEqual(before, ["deep", "top"])
+
+        await catalog.handle(changes: [
+            ChangeEvent(path: temp.path("ws").path, isDirectory: true, mustScanSubtree: true)
+        ])
+
+        let after = await catalog.entries.map(\.project.name)
+        XCTAssertEqual(after, ["deep", "top"])
+    }
+
     func testChangeBatchWithIrrelevantEventsDoesNotPublish() async throws {
         let temp = try TempDirectory()
         try temp.marker("ws/app")
