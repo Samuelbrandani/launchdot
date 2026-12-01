@@ -62,4 +62,69 @@ final class FlutterDaemonTests: XCTestCase {
         XCTAssertEqual(fixture.logLines.filter { $0 == "start daemon" }.count, 2)
         await daemon.stop()
     }
+
+    func testEnableDiscoverySeedsThenFollowsEvents() async throws {
+        let fixture = try FakeDaemonFixture()
+        let daemon = FlutterDaemon(sdk: fixture.sdk, environment: fixture.environment)
+        var lists = daemon.devices.makeAsyncIterator()
+        try await daemon.start()
+        try await daemon.enableDiscovery()
+
+        let seeded = await lists.next()
+        let added = await lists.next()
+        let removed = await lists.next()
+        XCTAssertEqual(seeded?.map(\.id), ["chrome", "sim-1"])
+        XCTAssertEqual(added?.map(\.id), ["chrome", "sim-1", "emulator-5554"])
+        XCTAssertEqual(removed?.map(\.id), ["sim-1", "emulator-5554"])
+        let pixel = try XCTUnwrap(added?.first { $0.id == "emulator-5554" })
+        XCTAssertEqual(pixel, Device(id: "emulator-5554", name: "Pixel 8", platform: .android, kind: .emulator, state: .booted))
+        let enabled = await daemon.isDiscoveryEnabled
+        XCTAssertTrue(enabled)
+        await daemon.stop()
+    }
+
+    func testDisableDiscoverySendsDisable() async throws {
+        let fixture = try FakeDaemonFixture()
+        let daemon = FlutterDaemon(sdk: fixture.sdk, environment: fixture.environment)
+        try await daemon.start()
+        try await daemon.enableDiscovery()
+        try await daemon.disableDiscovery()
+        XCTAssertTrue(fixture.logLines.contains("device.disable"))
+        let enabled = await daemon.isDiscoveryEnabled
+        XCTAssertFalse(enabled)
+        await daemon.stop()
+    }
+
+    func testDisableDiscoveryWhenNotRunningDoesNothing() async throws {
+        let fixture = try FakeDaemonFixture()
+        let daemon = FlutterDaemon(sdk: fixture.sdk, environment: fixture.environment)
+        try await daemon.disableDiscovery()
+        XCTAssertEqual(fixture.logLines, [])
+    }
+
+    func testRestartReEnablesDiscovery() async throws {
+        let fixture = try FakeDaemonFixture()
+        let daemon = FlutterDaemon(sdk: fixture.sdk, environment: fixture.environment)
+        try await daemon.start()
+        try await daemon.enableDiscovery()
+        await daemon.stop()
+        try await daemon.start()
+        XCTAssertEqual(fixture.logLines.filter { $0 == "device.enable" }.count, 2)
+        XCTAssertEqual(fixture.logLines.filter { $0 == "device.getDevices" }.count, 2)
+        await daemon.stop()
+    }
+
+    func testEnableDiscoveryBeforeStartThrowsThenStartHonoursIt() async throws {
+        let fixture = try FakeDaemonFixture()
+        let daemon = FlutterDaemon(sdk: fixture.sdk, environment: fixture.environment)
+        do {
+            try await daemon.enableDiscovery()
+            XCTFail("Expected enableDiscovery to throw")
+        } catch let error as FlutterDaemonError {
+            XCTAssertEqual(error, .notRunning)
+        }
+        try await daemon.start()
+        XCTAssertTrue(fixture.logLines.contains("device.enable"))
+        await daemon.stop()
+    }
 }

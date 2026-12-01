@@ -70,6 +70,17 @@ public actor FlutterDaemon {
         devicesContinuation.finish()
     }
 
+    public func enableDiscovery() async throws {
+        isDiscoveryEnabled = true
+        try await enableAndSeed()
+    }
+
+    public func disableDiscovery() async throws {
+        isDiscoveryEnabled = false
+        guard isRunning, connected else { return }
+        _ = try await call(.deviceDisable)
+    }
+
     private func spawn() throws {
         generation += 1
         let current = generation
