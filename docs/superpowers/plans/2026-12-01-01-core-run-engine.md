@@ -1338,7 +1338,7 @@ public protocol Provider: Sendable {
 }
 ```
 
-Plans 02 and 03 extend `Provider` with `detect(at:)` and `devices()` (spec §4.2).
+`Provider` stays exactly this shape in every later plan. Project detection is a separate protocol, `ProjectDetector` (Plan 02), which `FlutterProvider` and `CommandProvider` also adopt; device lists come from `DeviceCatalog` (Plan 03), and `CommandProvider` exposes `devices()` / `listDevices(in:)` as plain methods (Plan 09).
 
 - [ ] **Step 5: Write FlutterRunHandle**
 
@@ -1391,7 +1391,7 @@ public actor FlutterRunHandle: RunHandle {
         )
         Task {
             for await chunk in output {
-                await self.consume(chunk)
+                self.consume(chunk)
             }
         }
     }

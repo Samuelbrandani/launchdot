@@ -68,7 +68,7 @@ Sections, top to bottom:
 2. **Sessions** — one row per running session: status, project, target, device, uptime, actions (reload, restart, stop, open log, open URL for web). Selecting a row makes it the pill's active session. "Reload all" when more than one session belongs to the same project.
 3. **Devices** — connected devices and available emulators/simulators, with actions (see §6).
 4. **Processes** — stray processes (see §7).
-5. **Log** — tail of the selected session log, with "Open in terminal".
+5. **Log** — tail of the selected session log, with "Open in terminal" (the configured terminal app is launched with `open -a` running `tail -F` on the log file; no AppleScript, so no Automation permission).
 
 Footer: settings, diagnostics, quit.
 
@@ -78,7 +78,7 @@ Configurable global shortcut (default `⌥⌘L`) opens the panel. Secondary shor
 
 ### 3.4 Menu bar icon
 
-Optional status item mirroring the dot's aggregate status, with a menu for: open panel, run last, reload active, hide/show dot, quit. Either the dot or the menu bar icon can be disabled, never both.
+Optional status item mirroring the dot's aggregate status, with a menu for: open panel, run last, reload active, hide/show dot, Settings…, quit. Either the dot or the menu bar icon can be disabled, never both.
 
 ### 3.5 Drag and drop install
 
@@ -132,12 +132,16 @@ MCPServer / CLI ──▶ Core
 
 ### 4.2 Provider protocol
 
+Running, detecting and listing devices are three separate roles:
+
 ```swift
 protocol Provider {
     var kind: ProviderKind { get }
-    func detect(at root: URL) async -> DetectedProject?
-    func devices() -> AsyncStream<[Device]>
     func run(project: Project, target: Target, device: Device) async throws -> RunHandle
+}
+
+protocol ProjectDetector {
+    func detect(at root: URL) async -> DetectedProject?
 }
 
 protocol RunHandle {
@@ -150,9 +154,12 @@ protocol RunHandle {
 
 `RunEvent`: `log(line)`, `progress(message)`, `started(url?)`, `reloaded(duration)`, `failed(summary)`, `exited(code)`.
 
+- `Provider` only runs. `FlutterProvider` and `CommandProvider` also conform to `ProjectDetector`, and the project catalog (§4.6) asks every registered detector.
+- Device lists do not come from `Provider`. Flutter devices and emulators come from `DeviceCatalog`, fed by one `flutter daemon` per SDK (§4.3, §11.6); `xcrun simctl` and `adb` lists come from the device tooling (§6). `CommandProvider` lists devices by running its configured `devices` command (§4.4), exposed as plain methods, not through the protocol.
+
 ### 4.3 FlutterProvider
 
-- Device discovery: one long-lived `flutter daemon` per Flutter SDK in use; `device.added` / `device.removed` events feed `devices()`. Emulators listed via `emulator.getEmulators`.
+- Device discovery: one long-lived `flutter daemon` per Flutter SDK in use; `device.added` / `device.removed` events feed `DeviceCatalog`. Emulators listed via `emulator.getEmulators`.
 - Run: `flutter run --machine -d <device> [--flavor <f>] [-t <entry>] [--dart-define k=v…] [--web-port <p>] [extra args]`, spawned in the target's `cwd`.
 - Control over JSON-RPC on stdin/stdout: `app.restart {fullRestart:false}` = hot reload, `{fullRestart:true}` = hot restart, `app.stop` = stop.
 - Events: `app.start`, `app.started`, `app.progress`, `app.webLaunchUrl`, `app.stop`, `daemon.logMessage`; plain stdout lines go to the log.
@@ -214,8 +221,9 @@ Settings hold one or more scan roots (e.g. `~/Documents/workspace`). A backgroun
 - Any number of concurrent sessions, across projects and devices.
 - One session per (project, target, device) tuple; running the same tuple again restarts it.
 - Each session writes to `~/Library/Logs/Launchdot/<project>/<session-id>.log`; logs older than 7 days are pruned.
-- "Open in terminal" runs `tail -f <log>` in the configured terminal app.
+- "Open in terminal" runs `tail -F <log>` (follows the file across rotation) in the configured terminal app, launched with `open -a` (Terminal and iTerm open a generated `.command` script, Ghostty gets the command through `open -na Ghostty --args -e`, Xirp through its CLI). No AppleScript.
 - Panel log view: last 500 lines, filter box, copy, errors highlighted.
+- Each session counts the lines appended to its log since it started. That count is the log's line cursor: `read_log` / `launchdot log` return it, and `--since <cursor>` asks only for newer lines (§8). It is a line position, not a time.
 
 ## 6. Devices and emulators
 
@@ -251,7 +259,7 @@ Actions: stop (SIGTERM, then SIGKILL after 5 s), copy PID, "free port" (find the
 
 A local control surface over the same `Core`.
 
-- **CLI `launchdot`** (installed to `~/.local/bin` from Settings), talking to the app over a Unix socket at `~/Library/Application Support/Launchdot/launchdot.sock`. The app is started if not running.
+- **CLI `launchdot`** (embedded in the app at `Launchdot.app/Contents/Helpers/launchdot` and symlinked to `~/.local/bin/launchdot` from Settings), talking to the app over a Unix socket at `~/Library/Application Support/Launchdot/launchdot.sock`. The app is started if not running.
 - **MCP server** (`launchdot mcp`, stdio transport) for coding agents.
 
 | MCP tool / CLI command | Effect |
@@ -263,7 +271,7 @@ A local control surface over the same `Core`.
 | `hot_reload` / `launchdot reload [session]` | hot reload; returns duration or compile errors |
 | `hot_restart` / `launchdot restart [session]` | hot restart |
 | `stop` / `launchdot stop [session]` | stop |
-| `read_log` / `launchdot log [session] [--lines N] [--since]` | log tail |
+| `read_log` / `launchdot log [session] [--lines N] [--since N]` | log tail; every response carries a line cursor (total lines appended so far), and `--since N` returns only lines after that cursor |
 | `screenshot` / `launchdot screenshot [device]` | screenshot path (MCP also returns the image) |
 | `open_deep_link` / `launchdot link <url> [device]` | opens a deep link |
 | `boot_device` / `launchdot boot <device>` | boots emulator/simulator |
@@ -276,7 +284,7 @@ A local control surface over the same `Core`.
 - **Diagnostics** panel checks `flutter`, `fvm`, `adb`, `emulator`, `avdmanager`, `xcrun`, `bundletool` and reports what is missing and which features it disables.
 - Build failure: session goes red, pill shows the first error line, log one click away.
 - Device disconnected: session moves to `stopped` with reason, stays in the list until dismissed.
-- Daemon crash: restarted with backoff; sessions already running keep their own process.
+- Daemon crash: restarted with exponential backoff (1 s, doubling, capped at 30 s; the delay resets after 60 s of healthy uptime). After 5 consecutive failures it gives up and Devices shows the failure; sessions already running keep their own process.
 - Unresponsive stop: SIGTERM, SIGKILL after 5 s.
 - Quit with active sessions: asks "stop sessions" or "keep running"; kept processes appear as stray on next launch.
 
@@ -327,7 +335,7 @@ Design consequences: start daemons lazily and stop them when unused, never poll 
 - **Window size follows state.** The collapsed panel is exactly the visible half dot plus a small hit margin, never a tall transparent strip. Large transparent windows cost compositor work and steal clicks from apps below. On hover the frame is set once to the pill size (no animated `setFrame`), and the content animates inside it.
 - **No continuous animation at rest.** The idle dot is a static layer: zero redraws per second. The halo pulse and the waxing crescent run only while a session is building or reloading, and only while the dot is on a visible display.
 - **Animations run in Core Animation, not in SwiftUI timelines.** Phase changes, halo pulse and crescent fill are `CABasicAnimation`s on layers, so frames are produced by the render server without waking the app. No `TimelineView`, no `Timer`-driven redraws.
-- **Hover via tracking area.** One `NSTrackingArea` on the panel content. No global mouse monitors, no polling of `NSEvent.mouseLocation`.
+- **Hover via tracking area.** One `NSTrackingArea` on the panel content, no polling of `NSEvent.mouseLocation`. Global mouse monitors exist only in two cases: the "Display with the mouse" placement mode (pointer dwell, §3.1), and while the full panel is open (a click outside dismisses it). Both are removed as soon as the mode changes or the panel closes.
 - **Display and Space changes are event-driven** (`NSApplication.didChangeScreenParametersNotification`, `NSWorkspace.activeSpaceDidChangeNotification`), never polled.
 - **Panel views are built lazily.** The full panel's view hierarchy is created on first open and torn down 60 s after it closes; the pill is the only view kept alive.
 - **Lists are virtualized.** Sessions, devices, processes and log lines use lazy containers with stable identities, so an update re-renders the changed row only.
@@ -385,9 +393,9 @@ Launchdot cannot make Flutter builds faster, but it can avoid making things wors
 ### 11.10 Measuring
 
 - `os_signpost` intervals around: launch to dot visible, hover to pill, click to reload request, reload request to `app.restart` response, log batch processing, process scan, project scan, environment capture.
-- Instruments templates committed under `Tools/Instruments/` (Time Profiler, Allocations, Animation Hitches, Energy Log) so measurements are repeatable.
+- `Tools/profile.sh` records with the built-in `xctrace` templates (Time Profiler, Allocations, Animation Hitches, Energy Log) by name, so measurements are repeatable without committing binary `.tracetemplate` files.
 - XCTest performance tests (`measure`) with the fake provider: log ingestion throughput, JSON event parsing, ring buffer, process table scan, project scan over a generated tree of 10,000 folders.
-- An idle soak test in CI: launch the app with no sessions for 10 minutes and assert zero wakeups attributed to Launchdot timers and stable memory.
+- An idle soak test in CI: launch the app with no sessions for 10 minutes and assert zero wakeups attributed to Launchdot timers and stable memory. Counters are read through a telemetry snapshot the app writes when it receives `SIGUSR1` (kernel wakeups and `phys_footprint` of its own task, plus signpost counts), not over the control socket, so measuring does not exercise the code under test.
 
 ## 12. Testing
 
