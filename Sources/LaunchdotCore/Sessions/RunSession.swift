@@ -24,7 +24,7 @@ public final class RunSession: Identifiable {
     }
 
     func matches(project: Project, target: Target, device: Device) -> Bool {
-        self.project == project && self.target == target && self.device == device
+        self.project == project && self.target == target && self.device.id == device.id
     }
 
     func markReloading() {

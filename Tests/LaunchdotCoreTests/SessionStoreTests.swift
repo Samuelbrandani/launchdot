@@ -138,4 +138,16 @@ final class SessionStoreTests: XCTestCase {
         XCTAssertEqual(session.log.lines.count, SessionLog.capacity)
         XCTAssertEqual(session.log.lines.elements.first, "line 10")
     }
+
+    func testRunningSameDeviceWithDifferentStateReplacesSession() async throws {
+        let first = FakeRunHandle()
+        let second = FakeRunHandle()
+        let provider = FakeProvider(handles: [first, second])
+        let store = SessionStore()
+        let offline = Device(id: "sim-1", name: "iPhone 17", platform: .ios, kind: .simulator, state: .offline)
+        _ = try await store.start(project: project, target: dev, device: offline, provider: provider)
+        _ = try await store.start(project: project, target: dev, device: iPhone, provider: provider)
+        XCTAssertEqual(first.stopCount.value, 1)
+        XCTAssertEqual(store.sessions.count, 1)
+    }
 }
