@@ -1,0 +1,51 @@
+name: Launchdot
+options:
+  bundleIdPrefix: com.samuelbrandani
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+packages:
+  Launchdot:
+    path: .
+targets:
+  Launchdot:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/App
+        excludes:
+          - Info.plist
+    dependencies:
+      - package: Launchdot
+        product: LaunchdotCore
+      - package: Launchdot
+        product: LaunchdotUI
+    info:
+      path: Sources/App/Info.plist
+      properties:
+        CFBundleName: Launchdot
+        CFBundleDisplayName: Launchdot
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSMinimumSystemVersion: "14.0"
+        LSUIElement: true
+        NSHumanReadableCopyright: MIT License
+    settings:
+      base:
+        PRODUCT_NAME: Launchdot
+        PRODUCT_BUNDLE_IDENTIFIER: com.samuelbrandani.launchdot
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: NO
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+schemes:
+  Launchdot:
+    build:
+      targets:
+        Launchdot: all
+    run:
+      config: Debug
