@@ -8,3 +8,4 @@ DerivedData/
 .execution/
 .build/
 Package.resolved
+Sources/App/Info.plist
