@@ -41,7 +41,24 @@ A borderless, non-activating floating panel on a screen edge (right by default, 
 
 Status is drawn as a moon phase (see §3.7): new moon idle, waxing crescent building/reloading (fills with build progress when known), full moon running, blood moon failed. Aggregate = most urgent session: failed > building > running > idle.
 
-Panel behavior: never steals focus from the editor/terminal, visible on all Spaces and over full-screen apps, follows the display where the mouse is (configurable: fixed display).
+Panel behavior: never steals focus from the editor/terminal, visible on all Spaces and over full-screen apps.
+
+#### Display placement
+
+Settings › Display chooses where the dot lives. Multi-monitor setups are a first-class case.
+
+| Mode | Behavior |
+|---|---|
+| Specific display (default) | The dot stays on the chosen display. The picker lists connected displays by name and resolution, with an "Identify" button that flashes a label on each screen. Default choice on first launch: the main display. |
+| Main display | Follows whichever display macOS marks as main (the one with the menu bar). |
+| Display with the mouse | Moves to the display under the pointer after it rests there for 1 s. |
+| Display with the focused window | Moves to the display of the frontmost app's key window. |
+
+- The chosen display is stored by its stable UUID (`CGDisplayCreateUUIDFromDisplayID`), not by index or ID, so it survives reboots, reconnections and changes in display arrangement.
+- Edge (left/right) and vertical position are stored per display UUID.
+- When the chosen display disconnects, the dot falls back to the main display and returns automatically when it reconnects. The fallback is shown in Settings ("Studio Display not connected — showing on Built-in Retina Display").
+- Clamshell mode, resolution changes and arrangement changes reposition the dot inside the visible frame of its display (`NSScreen.visibleFrame`), never off-screen or under the Dock.
+- Dragging the dot onto another display while in "Specific display" mode asks once whether to make that display the new choice.
 
 ### 3.2 The panel
 
@@ -186,7 +203,7 @@ targets:
 
 A repository may hold several projects with `projects:` as a list of the blocks above, each with a `name`.
 
-App preferences (stored in `UserDefaults`, editable in Settings): project roots to scan, explicitly added projects, edge and position, shortcuts, terminal app for "open in terminal" (Terminal, iTerm, Ghostty, Xirp), notification toggles, auto-update channel.
+App preferences (stored in `UserDefaults`, editable in Settings): project roots to scan, explicitly added projects, display placement mode and chosen display UUID, edge and position per display, shortcuts, terminal app for "open in terminal" (Terminal, iTerm, Ghostty, Xirp), notification toggles, auto-update channel.
 
 ### 4.6 Project discovery
 
