@@ -49,13 +49,16 @@ while IFS= read -r line; do
       log "emulator.getEmulators"
       echo '[{"id":'"${request_id}"',"result":[{"id":"Pixel_8","name":"Pixel 8","category":"mobile","platformType":"android"},{"id":"apple_ios_simulator","name":"iOS Simulator","category":"mobile","platformType":"ios"}]}]'
       ;;
-    *'"emulator.launch"'*'"Broken"'*)
-      log "emulator.launch ${line}"
-      echo '[{"id":'"${request_id}"',"error":"Emulator not found","trace":"#0 main"}]'
-      ;;
     *'"emulator.launch"'*)
       log "emulator.launch ${line}"
-      echo '[{"id":'"${request_id}"'}]'
+      case "$line" in
+        *'"emulatorId":"Broken"'*)
+          echo '[{"id":'"${request_id}"',"error":"Emulator not found","trace":"#0 main"}]'
+          ;;
+        *)
+          echo '[{"id":'"${request_id}"'}]'
+          ;;
+      esac
       ;;
   esac
 done

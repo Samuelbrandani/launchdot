@@ -81,6 +81,15 @@ public actor FlutterDaemon {
         _ = try await call(.deviceDisable)
     }
 
+    public func emulators() async throws -> [Emulator] {
+        let line = try await call(.emulatorGetEmulators)
+        return try DaemonParser.decodeResult([DaemonEmulatorPayload].self, from: line).map(\.emulator)
+    }
+
+    public func launchEmulator(id: String, coldBoot: Bool) async throws {
+        _ = try await call(.emulatorLaunch, params: DaemonRequestParams(emulatorId: id, coldBoot: coldBoot))
+    }
+
     private func spawn() throws {
         generation += 1
         let current = generation

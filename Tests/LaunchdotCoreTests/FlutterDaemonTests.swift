@@ -127,4 +127,51 @@ final class FlutterDaemonTests: XCTestCase {
         XCTAssertTrue(fixture.logLines.contains("device.enable"))
         await daemon.stop()
     }
+
+    func testEmulatorsAreDecoded() async throws {
+        let fixture = try FakeDaemonFixture()
+        let daemon = FlutterDaemon(sdk: fixture.sdk, environment: fixture.environment)
+        try await daemon.start()
+        let emulators = try await daemon.emulators()
+        XCTAssertEqual(emulators, [
+            Emulator(id: "Pixel_8", name: "Pixel 8", platform: .android),
+            Emulator(id: "apple_ios_simulator", name: "iOS Simulator", platform: .ios)
+        ])
+        await daemon.stop()
+    }
+
+    func testLaunchEmulatorSendsColdBootFlag() async throws {
+        let fixture = try FakeDaemonFixture()
+        let daemon = FlutterDaemon(sdk: fixture.sdk, environment: fixture.environment)
+        try await daemon.start()
+        try await daemon.launchEmulator(id: "Pixel_8", coldBoot: true)
+        let launch = try XCTUnwrap(fixture.logLines.first { $0.hasPrefix("emulator.launch") })
+        XCTAssertTrue(launch.contains(#""emulatorId":"Pixel_8""#))
+        XCTAssertTrue(launch.contains(#""coldBoot":true"#))
+        await daemon.stop()
+    }
+
+    func testLaunchFailureThrowsRequestFailed() async throws {
+        let fixture = try FakeDaemonFixture()
+        let daemon = FlutterDaemon(sdk: fixture.sdk, environment: fixture.environment)
+        try await daemon.start()
+        do {
+            try await daemon.launchEmulator(id: "Broken", coldBoot: false)
+            XCTFail("Expected launchEmulator to throw")
+        } catch let error as FlutterDaemonError {
+            XCTAssertEqual(error, .requestFailed("Emulator not found"))
+        }
+        await daemon.stop()
+    }
+
+    func testEmulatorRequestBeforeStartThrowsNotRunning() async throws {
+        let fixture = try FakeDaemonFixture()
+        let daemon = FlutterDaemon(sdk: fixture.sdk, environment: fixture.environment)
+        do {
+            _ = try await daemon.emulators()
+            XCTFail("Expected emulators to throw")
+        } catch let error as FlutterDaemonError {
+            XCTAssertEqual(error, .notRunning)
+        }
+    }
 }
