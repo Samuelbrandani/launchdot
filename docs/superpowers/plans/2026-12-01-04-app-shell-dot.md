@@ -2488,7 +2488,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(notified.value, [.specific(displayUUID: "STUDIO")])
     }
 
-    func testSetPlacementModeKeepsTheChosenDisplayWhenSwitchingBackToSpecific() {
+    func testSwitchingBackToSpecificAfterMainSelectsTheMainDisplay() {
         let model = makeModel(provider: FakeProvider(handles: []))
         model.screens = [DisplayResolverTests.builtIn, DisplayResolverTests.studio]
         model.setPlacementMode(.specific)
@@ -4064,6 +4064,7 @@ public final class DotPanelController {
         appliedPresentation = new
         shrinkTask?.cancel()
         panel.acceptsKey = new == .panel
+        if new == .panel { panel.makeKey() }
         applyLifetime(lifetime.presentationChanged(to: new))
         updateOutsideClickMonitor()
         if DotLayout.isExpansion(from: old, to: new) {
@@ -4136,7 +4137,9 @@ public final class DotPanelController {
         let outcome = DisplayDropPolicy.outcome(placement: model.placement, droppedOn: screen.uuid, startedOn: dragStartScreenUUID)
         switch outcome {
         case .keep:
-            break
+            if model.placement.mode == .main || model.placement.mode == .focusedWindow {
+                coordinator.reresolve()
+            }
         case .askToAdopt:
             confirmAdopting(screen)
         }
@@ -4578,7 +4581,7 @@ Use a folder that contains at least one Flutter project (or any root plan 02's s
 
 | Check | Expected |
 |---|---|
-| Type in Terminal or an editor, hover the dot, click Run menus in the panel | The editor's text cursor and active-app highlight do not change; keystrokes keep going to the editor until you click a text field |
+| Type in Terminal or an editor, hover the dot, click Run menus in the panel | The editor's text cursor and active-app highlight do not change; keystrokes go to the panel while it is open and return to the editor when it closes |
 | Switch Spaces (Ctrl + arrow) | The dot is on every Space |
 | Put a Safari or Terminal window in full screen | The dot is visible over the full-screen app |
 | A normal app window overlapping the edge | The dot stays above it |
@@ -4625,6 +4628,7 @@ Expected: `%CPU` is `0.0` on the last samples and `IDLEW` (idle wakeups) stays a
 | Change resolution or Dock size/position in System Settings | The dot stays inside the new visible frame, never under the Dock |
 | Placement `Display with the mouse` | The dot follows the pointer to another display only after the pointer rests there for about 1 s |
 | Placement `Display with the focused window` | Activating an app whose window is on the other display moves the dot there |
+| `2 displays`: placement `Main display` or `Display with the focused window`, drag the dot onto the other display | No alert; the dot snaps back at once to the display the placement resolves to |
 
 - [ ] **Step 9: Add the app build to CI**
 

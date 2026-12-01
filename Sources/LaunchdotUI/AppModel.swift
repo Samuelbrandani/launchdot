@@ -1,0 +1,212 @@
+import Foundation
+import Observation
+import LaunchdotCore
+
+@MainActor
+@Observable
+public final class AppModel {
+    public let sessions: SessionStore
+    public let preferences: PreferencesStore
+    public var activeSessionID: RunSession.ID?
+    public var presentation: DotPresentation = .rest
+    public var edge: ScreenEdge = .right
+    public private(set) var projects: [RunProjectOption]
+    public private(set) var devices: [Device]
+    public private(set) var selection = RunSelection()
+    public private(set) var lastRun: PillLastRunInfo?
+    public private(set) var placement: DisplayPlacement
+    public var screens: [ScreenDescriptor] = []
+    public var knownDisplayNames: [String: String]
+    public var displayStatusMessage: String?
+    public var isDotOnVisibleDisplay = true
+    public var isPanelMounted = false
+    public var lastErrorMessage: String?
+
+    @ObservationIgnored public var identifyDisplays: () -> Void = {}
+    @ObservationIgnored public var onPlacementChange: (DisplayPlacement) -> Void = { _ in }
+    @ObservationIgnored public var onDragChanged: () -> Void = {}
+    @ObservationIgnored public var onDragEnded: () -> Void = {}
+    @ObservationIgnored var isDragging = false
+    @ObservationIgnored private let makeProvider: @MainActor () async -> any Provider
+
+    public init(
+        sessions: SessionStore,
+        preferences: PreferencesStore,
+        projects: [RunProjectOption] = [],
+        devices: [Device] = [],
+        makeProvider: @escaping @MainActor () async -> any Provider
+    ) {
+        self.sessions = sessions
+        self.preferences = preferences
+        self.projects = projects
+        self.devices = devices
+        self.makeProvider = makeProvider
+        placement = preferences.value(for: DisplayPreferences.placement)
+        knownDisplayNames = preferences.value(for: DisplayPreferences.displayNames)
+        reconcileSelection()
+        refreshLastRun()
+    }
+
+    public var activeSession: RunSession? {
+        sessions.sessions.first { $0.id == activeSessionID } ?? sessions.sessions.last
+    }
+
+    public var moonPhase: MoonPhase {
+        MoonPhase.aggregate(sessions.sessions.map(\.status))
+    }
+
+    public var pillContent: PillContent {
+        PillContent.make(session: activeSession.map(Self.pillInfo), lastRun: lastRun)
+    }
+
+    public var resolvedChoice: RunChoice? {
+        selection.resolve(projects: projects, devices: devices)
+    }
+
+    public func handle(_ input: PresentationInput) {
+        let next = PresentationMachine.reduce(PresentationState(presentation: presentation, isDragging: isDragging), input)
+        if next.presentation != presentation {
+            presentation = next.presentation
+        }
+        isDragging = next.isDragging
+    }
+
+    public func setProjects(_ newProjects: [RunProjectOption]) {
+        projects = newProjects
+        reconcileSelection()
+        refreshLastRun()
+    }
+
+    public func setDevices(_ newDevices: [Device]) {
+        devices = newDevices
+        reconcileSelection()
+        refreshLastRun()
+    }
+
+    public func selectProject(_ id: String) {
+        selection = RunSelection(projectID: id, targetName: nil, deviceID: selection.deviceID)
+        reconcileSelection()
+    }
+
+    public func selectTarget(_ name: String) {
+        selection.targetName = name
+        reconcileSelection()
+    }
+
+    public func selectDevice(_ id: String) {
+        selection.deviceID = id
+        reconcileSelection()
+    }
+
+    public func runSelected() async {
+        guard let choice = resolvedChoice else { return }
+        await start(choice)
+    }
+
+    public func runLast() async {
+        guard
+            let projectID = preferences.value(for: DotPreferences.lastProjectID),
+            let option = projects.first(where: { $0.id == projectID }),
+            let stored = preferences.value(for: CorePreferences.lastSelection)[projectID],
+            let target = option.targets.first(where: { $0.name == stored.targetName }),
+            let device = devices.first(where: { $0.id == stored.deviceId })
+        else {
+            await runSelected()
+            return
+        }
+        await start(RunChoice(project: option.project, target: target, device: device))
+    }
+
+    public func reloadActive() async {
+        guard let session = activeSession else { return }
+        do {
+            try await sessions.reload(session)
+        } catch {
+            lastErrorMessage = String(describing: error)
+        }
+    }
+
+    public func restartActive() async {
+        guard let session = activeSession else { return }
+        do {
+            try await sessions.restart(session)
+        } catch {
+            lastErrorMessage = String(describing: error)
+        }
+    }
+
+    public func stopActive() async {
+        guard let session = activeSession else { return }
+        await sessions.stop(session)
+    }
+
+    public func setPlacement(_ newPlacement: DisplayPlacement) {
+        placement = newPlacement
+        preferences.set(newPlacement, for: DisplayPreferences.placement)
+        onPlacementChange(newPlacement)
+    }
+
+    public func setPlacementMode(_ mode: DisplayPlacementMode) {
+        let mainUUID = DisplayResolver.mainScreen(in: screens)?.uuid ?? ""
+        setPlacement(DisplayPlacement(mode: mode, specificUUID: placement.specificUUID ?? mainUUID))
+    }
+
+    private func start(_ choice: RunChoice) async {
+        let provider = await makeProvider()
+        do {
+            let session = try await sessions.start(
+                project: choice.project,
+                target: choice.target,
+                device: choice.device,
+                provider: provider
+            )
+            activeSessionID = session.id
+            lastErrorMessage = nil
+            remember(choice)
+        } catch {
+            lastErrorMessage = String(describing: error)
+        }
+    }
+
+    private func remember(_ choice: RunChoice) {
+        var stored = preferences.value(for: CorePreferences.lastSelection)
+        stored[choice.project.id] = LastSelection(targetName: choice.target.name, deviceId: choice.device.id)
+        preferences.set(stored, for: CorePreferences.lastSelection)
+        preferences.set(Optional(choice.project.id), for: DotPreferences.lastProjectID)
+        refreshLastRun()
+    }
+
+    private func reconcileSelection() {
+        var current = selection
+        if current.projectID == nil {
+            current.projectID = preferences.value(for: DotPreferences.lastProjectID)
+        }
+        let stored = preferences.value(for: CorePreferences.lastSelection)
+        selection = RunSelection.reconcile(current, projects: projects, devices: devices) { projectID in
+            stored[projectID].map { RememberedChoice(targetName: $0.targetName, deviceID: $0.deviceId) }
+        }
+    }
+
+    private func refreshLastRun() {
+        guard
+            let projectID = preferences.value(for: DotPreferences.lastProjectID),
+            let option = projects.first(where: { $0.id == projectID }),
+            let stored = preferences.value(for: CorePreferences.lastSelection)[projectID]
+        else {
+            lastRun = nil
+            return
+        }
+        let deviceName = devices.first { $0.id == stored.deviceId }?.name ?? stored.deviceId
+        lastRun = PillLastRunInfo(projectName: option.project.name, targetName: stored.targetName, deviceName: deviceName)
+    }
+
+    private static func pillInfo(_ session: RunSession) -> PillSessionInfo {
+        PillSessionInfo(
+            targetName: session.target.name,
+            deviceName: session.device.name,
+            status: session.status,
+            lastReload: session.lastReload,
+            failureSummary: session.failureSummary
+        )
+    }
+}
