@@ -14,3 +14,13 @@ jobs:
         run: swift --version
       - name: Test
         run: swift test
+  app:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build app
+        run: xcodebuild -scheme Launchdot -destination 'platform=macOS' build

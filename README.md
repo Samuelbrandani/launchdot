@@ -20,6 +20,14 @@ swift build
 swift test
 ```
 
+App target (needs XcodeGen):
+
+```bash
+brew install xcodegen
+xcodegen generate
+xcodebuild -scheme Launchdot -destination 'platform=macOS' build
+```
+
 ## License
 
 MIT
