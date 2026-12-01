@@ -9,7 +9,16 @@ Launchdot is a dot pinned to the edge of your Mac screen that manages your proje
 - Emulator and simulator management, device actions, stray process cleanup.
 - CLI and MCP server so coding agents can run, reload and read logs.
 
-Status: design phase. See [the design spec](docs/specs/2026-12-01-launchdot-design.md).
+Status: in development. See [the design spec](docs/specs/2026-12-01-launchdot-design.md) and [the roadmap](docs/superpowers/plans/2026-12-01-roadmap.md).
+
+## Development
+
+Requirements: macOS 14+, Xcode 16+ (Swift 5.10+).
+
+```bash
+swift build
+swift test
+```
 
 ## License
 
