@@ -194,7 +194,9 @@ public final class DotPanelController {
         let outcome = DisplayDropPolicy.outcome(placement: model.placement, droppedOn: screen.uuid, startedOn: dragStartScreenUUID)
         switch outcome {
         case .keep:
-            break
+            if model.placement.mode == .main || model.placement.mode == .focusedWindow {
+                coordinator.reresolve()
+            }
         case .askToAdopt:
             confirmAdopting(screen)
         }

@@ -4137,7 +4137,9 @@ public final class DotPanelController {
         let outcome = DisplayDropPolicy.outcome(placement: model.placement, droppedOn: screen.uuid, startedOn: dragStartScreenUUID)
         switch outcome {
         case .keep:
-            break
+            if model.placement.mode == .main || model.placement.mode == .focusedWindow {
+                coordinator.reresolve()
+            }
         case .askToAdopt:
             confirmAdopting(screen)
         }
@@ -4626,6 +4628,7 @@ Expected: `%CPU` is `0.0` on the last samples and `IDLEW` (idle wakeups) stays a
 | Change resolution or Dock size/position in System Settings | The dot stays inside the new visible frame, never under the Dock |
 | Placement `Display with the mouse` | The dot follows the pointer to another display only after the pointer rests there for about 1 s |
 | Placement `Display with the focused window` | Activating an app whose window is on the other display moves the dot there |
+| `2 displays`: placement `Main display` or `Display with the focused window`, drag the dot onto the other display | No alert; the dot snaps back at once to the display the placement resolves to |
 
 - [ ] **Step 9: Add the app build to CI**
 
