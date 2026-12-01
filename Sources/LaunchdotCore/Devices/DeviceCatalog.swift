@@ -121,6 +121,7 @@ public final class DeviceCatalog {
             do {
                 try await daemon.enableDiscovery()
             } catch {
+                try? await daemon.disableDiscovery()
                 await pool.release(sdk)
                 throw error
             }
@@ -140,12 +141,14 @@ public final class DeviceCatalog {
     }
 
     private func handleGiveUp(_ sdk: FlutterSDK) async {
-        failures[sdk] = Self.daemonGaveUpMessage
         if let stale = devicesBySDK[sdk] {
             apply(stale.map { $0.settingState(.offline) }, from: sdk)
         }
-        guard holding.removeValue(forKey: sdk) != nil else { return }
-        await pool.release(sdk)
+        if let daemon = holding.removeValue(forKey: sdk) {
+            try? await daemon.disableDiscovery()
+            await pool.release(sdk)
+        }
+        failures[sdk] = Self.daemonGaveUpMessage
     }
 
     private func followDevices(of daemon: FlutterDaemon, sdk: FlutterSDK) {

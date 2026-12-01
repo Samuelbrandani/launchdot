@@ -133,7 +133,28 @@ final class DeviceCatalogTests: XCTestCase {
         catalog.setInterest(.panelOpen, active: true, sdk: fixture.sdk)
         try await eventually { await MainActor.run { catalog.discoveryFailure == DeviceCatalog.daemonGaveUpMessage } }
         XCTAssertEqual(fixture.startCount, 5)
+        XCTAssertEqual(catalog.devices.map(\.id), ["sim-1", "emulator-5554"])
         XCTAssertTrue(catalog.devices.allSatisfy { $0.state == .offline })
+        await pool.shutdown()
+    }
+
+    func testGiveUpStopsDiscoveryOnLaterDaemonUse() async throws {
+        let fixture = try FakeDaemonFixture(mode: .crash, crashes: 5)
+        let environment = fixture.environment
+        let pool = DaemonPool(
+            environment: { environment },
+            idleTimeout: .seconds(300),
+            restartPolicy: DaemonRestartPolicy(sleep: { _ in })
+        )
+        let catalog = DeviceCatalog(pool: pool, cacheURL: makeCacheURL())
+        catalog.setInterest(.panelOpen, active: true, sdk: fixture.sdk)
+        try await eventually { await MainActor.run { catalog.discoveryFailure == DeviceCatalog.daemonGaveUpMessage } }
+        catalog.setInterest(.panelOpen, active: false, sdk: fixture.sdk)
+        let enablesBefore = fixture.logLines.filter { $0 == "device.enable" }.count
+        await catalog.refreshEmulators(sdk: fixture.sdk)
+        XCTAssertEqual(catalog.emulators.map(\.id), ["Pixel_8", "apple_ios_simulator"])
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(fixture.logLines.filter { $0 == "device.enable" }.count, enablesBefore)
         await pool.shutdown()
     }
 }
