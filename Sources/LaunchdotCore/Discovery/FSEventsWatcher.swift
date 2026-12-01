@@ -42,11 +42,15 @@ final class FSEventsWatcher: @unchecked Sendable {
             guard let info else { return }
             let box = Unmanaged<CallbackBox>.fromOpaque(info).takeUnretainedValue()
             let changedPaths = unsafeBitCast(eventPaths, to: NSArray.self) as? [String] ?? []
+            let subtreeFlags = FSEventStreamEventFlags(
+                kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagUserDropped | kFSEventStreamEventFlagKernelDropped
+            )
             var events: [ChangeEvent] = []
             events.reserveCapacity(count)
             for index in 0..<min(count, changedPaths.count) {
                 let isDirectory = eventFlags[index] & FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsDir) != 0
-                events.append(ChangeEvent(path: changedPaths[index], isDirectory: isDirectory))
+                let mustScanSubtree = eventFlags[index] & subtreeFlags != 0
+                events.append(ChangeEvent(path: changedPaths[index], isDirectory: isDirectory, mustScanSubtree: mustScanSubtree))
             }
             box.handler(events)
         }

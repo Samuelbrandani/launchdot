@@ -3,6 +3,13 @@ import Foundation
 struct ChangeEvent: Equatable, Sendable {
     let path: String
     let isDirectory: Bool
+    let mustScanSubtree: Bool
+
+    init(path: String, isDirectory: Bool, mustScanSubtree: Bool = false) {
+        self.path = path
+        self.isDirectory = isDirectory
+        self.mustScanSubtree = mustScanSubtree
+    }
 }
 
 struct PlannedRescan: Equatable {
@@ -31,6 +38,12 @@ enum WatchChangePlanner {
         let rootPaths = roots.map(\.path).sorted { $0.count > $1.count }
         var folders: [String: Int] = [:]
         for change in changes {
+            if change.mustScanSubtree {
+                for rescan in subtreeRescans(for: change.path, rootPaths: rootPaths, known: knownProjectFolders, maxDepth: maxDepth) {
+                    folders[rescan.path] = rescan.remainingDepth
+                }
+                continue
+            }
             guard let rescan = rescan(for: change, rootPaths: rootPaths, known: knownProjectFolders, maxDepth: maxDepth) else { continue }
             folders[rescan.path] = rescan.remainingDepth
         }
@@ -60,6 +73,27 @@ enum WatchChangePlanner {
         let folder = change.isDirectory ? change.path : (change.path as NSString).deletingLastPathComponent
         let depth = remainingDepth(of: folder, rootPath: rootPath, maxDepth: maxDepth)
         return depth < 0 ? nil : (folder, depth)
+    }
+
+    private static func subtreeRescans(
+        for path: String,
+        rootPaths: [String],
+        known: Set<String>,
+        maxDepth: Int
+    ) -> [(path: String, remainingDepth: Int)] {
+        guard let rootPath = rootPaths.first(where: { path == $0 || path.hasPrefix($0 + "/") }) else {
+            return rootPaths
+                .filter { path == "/" || $0.hasPrefix(path + "/") }
+                .map { ($0, maxDepth) }
+        }
+        if path == rootPath { return [(rootPath, maxDepth)] }
+        if let projectPath = owningProject(of: path, in: known) {
+            return [(projectPath, remainingDepth(of: projectPath, rootPath: rootPath, maxDepth: maxDepth))]
+        }
+        let relative = path.dropFirst(rootPath.count).split(separator: "/").map(String.init)
+        if relative.contains(where: isIgnoredFolder) { return [] }
+        let depth = remainingDepth(of: path, rootPath: rootPath, maxDepth: maxDepth)
+        return depth < 0 ? [] : [(path, depth)]
     }
 
     private static func isPathWatchable(_ relative: [String], last: String, isDirectory: Bool) -> Bool {

@@ -10,6 +10,33 @@ final class WatchChangePlannerTests: XCTestCase {
 
     private func file(_ path: String) -> ChangeEvent { ChangeEvent(path: path, isDirectory: false) }
     private func directory(_ path: String) -> ChangeEvent { ChangeEvent(path: path, isDirectory: true) }
+    private func mustScan(_ path: String) -> ChangeEvent { ChangeEvent(path: path, isDirectory: false, mustScanSubtree: true) }
+
+    func testMustScanOnNonProjectFolderRescansThatSubtree() {
+        XCTAssertEqual(
+            plan([mustScan("/r/group/cloned")]),
+            [PlannedRescan(folder: URL(fileURLWithPath: "/r/group/cloned"), remainingDepth: 2)]
+        )
+    }
+
+    func testMustScanInsideKnownProjectRescansTheProject() {
+        XCTAssertEqual(
+            plan([mustScan("/r/app/lib/src")], known: ["/r/app"]),
+            [PlannedRescan(folder: URL(fileURLWithPath: "/r/app"), remainingDepth: 3)]
+        )
+    }
+
+    func testMustScanOnRootRescansTheWholeRoot() {
+        XCTAssertEqual(plan([mustScan("/r")]), [PlannedRescan(folder: URL(fileURLWithPath: "/r"), remainingDepth: 4)])
+    }
+
+    func testMustScanOnAncestorOfRootRescansTheRoot() {
+        XCTAssertEqual(plan([mustScan("/")]), [PlannedRescan(folder: URL(fileURLWithPath: "/r"), remainingDepth: 4)])
+    }
+
+    func testMustScanOnUnrelatedPathOrIgnoredFolderIsIgnored() {
+        XCTAssertEqual(plan([mustScan("/elsewhere"), mustScan("/r/node_modules/x"), mustScan("/r/.git")]), [])
+    }
 
     func testMarkerFileInsideKnownProjectRescansTheProjectFolder() {
         let plans = plan([file("/r/app/pubspec.yaml")], known: ["/r/app"])
