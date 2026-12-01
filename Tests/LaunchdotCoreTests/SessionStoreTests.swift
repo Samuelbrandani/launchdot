@@ -54,6 +54,31 @@ final class SessionStoreTests: XCTestCase {
         XCTAssertEqual(store.sessions.count, 1)
         store.dismiss(session)
         XCTAssertTrue(store.sessions.isEmpty)
+        XCTAssertEqual(handle.stopCount.value, 1)
+    }
+
+    func testDismissingRunningSessionStopsItsProcess() async throws {
+        let handle = FakeRunHandle()
+        let store = SessionStore()
+        let session = try await store.start(project: project, target: dev, device: iPhone, provider: FakeProvider(handles: [handle]))
+        handle.emit(.started(url: nil))
+        try await eventually { await MainActor.run { session.status == .running } }
+        store.dismiss(session)
+        XCTAssertTrue(store.sessions.isEmpty)
+        try await eventually { handle.stopCount.value == 1 }
+    }
+
+    func testConcurrentStartsOfSameTupleKeepOneSession() async throws {
+        let first = FakeRunHandle()
+        let second = FakeRunHandle()
+        let provider = FakeProvider(handles: [first, second])
+        let store = SessionStore()
+        async let a = store.start(project: project, target: dev, device: iPhone, provider: provider)
+        async let b = store.start(project: project, target: dev, device: iPhone, provider: provider)
+        let sessions = try await [a, b]
+        XCTAssertEqual(store.sessions.count, 1)
+        XCTAssertEqual(first.stopCount.value + second.stopCount.value, 1)
+        XCTAssertTrue(sessions.contains { $0 === store.sessions.first })
     }
 
     func testRunningSameTupleReplacesSession() async throws {
