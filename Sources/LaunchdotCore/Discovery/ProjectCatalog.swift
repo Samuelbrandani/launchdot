@@ -13,6 +13,7 @@ private struct SubtreeScan: Sendable {
 private enum CatalogOperation: Sendable {
     case scanAll
     case replaceSubtree(URL)
+    case applyChanges([ChangeEvent])
 }
 
 public actor ProjectCatalog {
@@ -26,6 +27,8 @@ public actor ProjectCatalog {
     private var snapshot: [DetectedProject]
     private var continuations: [UUID: AsyncStream<[DetectedProject]>.Continuation] = [:]
     private var tail: Task<Void, Never>?
+    private static let watchLatency: TimeInterval = 2.0
+    private var watcher: FSEventsWatcher?
 
     public init(roots: [URL], extraProjects: [URL], detectors: [any ProjectDetector], cacheURL: URL, scanDepth: Int) {
         self.roots = roots.map(Self.normalized)
@@ -65,6 +68,29 @@ public actor ProjectCatalog {
             extraFolders.append(normalized)
         }
         await enqueue(.replaceSubtree(normalized))
+        if watcher != nil {
+            startWatching()
+        }
+    }
+
+    public func startWatching() {
+        stopWatching()
+        let paths = (roots + extraFolders).map(\.path)
+        guard !paths.isEmpty else { return }
+        let created = FSEventsWatcher(paths: paths, latency: Self.watchLatency) { [weak self] changes in
+            Task { await self?.handle(changes: changes) }
+        }
+        guard created.start() else { return }
+        watcher = created
+    }
+
+    public func stopWatching() {
+        watcher?.stop()
+        watcher = nil
+    }
+
+    func handle(changes: [ChangeEvent]) async {
+        await enqueue(.applyChanges(changes))
     }
 
     private func enqueue(_ operation: CatalogOperation) async {
@@ -88,7 +114,20 @@ public actor ProjectCatalog {
             await scanAll()
         case .replaceSubtree(let folder):
             await replaceSubtrees(of: [ScanJob(folder: folder, maxDepth: scanDepth)])
+        case .applyChanges(let changes):
+            await apply(changes)
         }
+    }
+
+    private func apply(_ changes: [ChangeEvent]) async {
+        let plans = WatchChangePlanner.plan(
+            changes: changes,
+            roots: roots + extraFolders,
+            knownProjectFolders: Set(byFolder.keys),
+            maxDepth: scanDepth
+        )
+        guard !plans.isEmpty else { return }
+        await replaceSubtrees(of: plans.map { ScanJob(folder: $0.folder, maxDepth: $0.remainingDepth) })
     }
 
     private func scanAll() async {

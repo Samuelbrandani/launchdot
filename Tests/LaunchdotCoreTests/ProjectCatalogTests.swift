@@ -219,4 +219,86 @@ final class ProjectCatalogTests: XCTestCase {
         let cacheAfter = try Data(contentsOf: temp.path("cache/catalog.json"))
         XCTAssertEqual(cacheAfter, cacheBefore)
     }
+
+    func testChangeBatchAddsAndRemovesOnlyAffectedProjects() async throws {
+        let temp = try TempDirectory()
+        try temp.marker("ws/keep")
+        try temp.marker("ws/doomed")
+        let catalog = try makeCatalog(temp)
+        await catalog.scan()
+
+        try temp.marker("ws/group/fresh")
+        try temp.remove("ws/doomed")
+        await catalog.handle(changes: [
+            ChangeEvent(path: temp.path("ws/group").path, isDirectory: true),
+            ChangeEvent(path: temp.path("ws/doomed").path, isDirectory: true)
+        ])
+
+        let names = await catalog.entries.map(\.project.name)
+        XCTAssertEqual(names, ["fresh", "keep"])
+    }
+
+    func testChangeBatchWithIrrelevantEventsDoesNotPublish() async throws {
+        let temp = try TempDirectory()
+        try temp.marker("ws/app")
+        let catalog = try makeCatalog(temp)
+        await catalog.scan()
+
+        let received = LockedValue(0)
+        let stream = await catalog.updates()
+        let consumer = Task {
+            for await _ in stream {
+                received.mutate { $0 += 1 }
+            }
+        }
+        try await eventually { received.value == 1 }
+        await catalog.handle(changes: [
+            ChangeEvent(path: temp.path("ws/app/lib/src/a.dart").path, isDirectory: false),
+            ChangeEvent(path: temp.path("ws/app/build/out.bin").path, isDirectory: false)
+        ])
+        try await Task.sleep(for: .milliseconds(150))
+        consumer.cancel()
+
+        XCTAssertEqual(received.value, 1)
+    }
+
+    func testChangedConfigFileRefreshesTargetsOfKnownProject() async throws {
+        let temp = try TempDirectory()
+        try temp.write("ws/app/\(ConfigLoader.fileName)", "targets:\n  dev: { flavor: dev }\n")
+        let catalog = try makeCatalog(temp)
+        await catalog.scan()
+
+        try temp.write("ws/app/\(ConfigLoader.fileName)", "targets:\n  dev: { flavor: dev }\n  prod: { flavor: prod }\n")
+        await catalog.handle(changes: [
+            ChangeEvent(path: temp.path("ws/app/\(ConfigLoader.fileName)").path, isDirectory: false)
+        ])
+
+        let targets = await catalog.entries.first?.targets.map(\.name)
+        XCTAssertEqual(targets, ["dev", "prod"])
+    }
+
+    func testFSEventsWatcherPicksUpANewProject() async throws {
+        let temp = try TempDirectory()
+        let catalog = try makeCatalog(temp)
+        await catalog.startWatching()
+        try await Task.sleep(for: .milliseconds(500))
+
+        try temp.marker("ws/fresh")
+
+        try await eventually(timeout: .seconds(20)) {
+            await catalog.entries.map(\.project.name) == ["fresh"]
+        }
+        await catalog.stopWatching()
+    }
+
+    func testStopWatchingEndsDelivery() async throws {
+        let temp = try TempDirectory()
+        let catalog = try makeCatalog(temp)
+        await catalog.startWatching()
+        await catalog.stopWatching()
+        try temp.marker("ws/late")
+        try await Task.sleep(for: .seconds(3))
+        let count = await catalog.entries.count
+        XCTAssertEqual(count, 0)
+    }
 }
