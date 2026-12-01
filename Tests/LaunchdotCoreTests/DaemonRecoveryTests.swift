@@ -37,6 +37,21 @@ final class DaemonRecoveryTests: XCTestCase {
         await pool.shutdown()
     }
 
+    func testFailedReEnableAfterRestartIsRetriedOnNextStart() async throws {
+        let fixture = try FakeDaemonFixture(mode: .crash, crashes: 1, failEnableAt: 2)
+        let sleeps = LockedValue<[Duration]>([])
+        let pool = makePool(fixture, sleeps: sleeps)
+        let daemon = try await pool.daemon(for: fixture.sdk)
+        try await daemon.enableDiscovery()
+        try await eventually { fixture.logLines.filter { $0 == "device.enable" }.count == 3 }
+        try await eventually { fixture.logLines.filter { $0 == "device.getDevices" }.count == 2 }
+        XCTAssertEqual(fixture.startCount, 2)
+        let running = await daemon.isRunning
+        XCTAssertTrue(running)
+        XCTAssertEqual(sleeps.value, [.seconds(1), .seconds(2)])
+        await pool.shutdown()
+    }
+
     func testGivesUpAfterFiveConsecutiveCrashes() async throws {
         let fixture = try FakeDaemonFixture(mode: .crash, crashes: 100)
         let sleeps = LockedValue<[Duration]>([])

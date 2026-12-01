@@ -14,7 +14,7 @@ struct FakeDaemonFixture {
     let environment: [String: String]
     let logURL: URL
 
-    init(mode: FakeDaemonMode = .normal, crashes: Int = 0) throws {
+    init(mode: FakeDaemonMode = .normal, crashes: Int = 0, failEnableAt: Int = 0) throws {
         let script = try XCTUnwrap(Bundle.module.url(forResource: "fake-daemon", withExtension: "sh", subdirectory: "Fixtures"))
         let invocation = ["/bin/bash", script.path]
         logURL = FileManager.default.temporaryDirectory.appendingPathComponent("fake-daemon-\(UUID().uuidString).log")
@@ -23,7 +23,8 @@ struct FakeDaemonFixture {
         environment = ProcessInfo.processInfo.environment.merging([
             "FAKE_DAEMON_LOG": logURL.path,
             "FAKE_DAEMON_MODE": mode.rawValue,
-            "FAKE_DAEMON_CRASHES": String(crashes)
+            "FAKE_DAEMON_CRASHES": String(crashes),
+            "FAKE_DAEMON_FAIL_ENABLE_AT": String(failEnableAt)
         ]) { _, new in new }
     }
 

@@ -34,6 +34,7 @@ public actor FlutterDaemon {
     private var knownDevices: [String: Device] = [:]
     public private(set) var isRunning = false
     public private(set) var isDiscoveryEnabled = false
+    private var discoveryActive = false
 
     public init(
         sdk: FlutterSDK,
@@ -53,6 +54,9 @@ public actor FlutterDaemon {
     public func start() async throws {
         if isRunning {
             try await waitForConnection()
+            if isDiscoveryEnabled && !discoveryActive {
+                try await enableAndSeed()
+            }
             return
         }
         try spawn()
@@ -86,6 +90,7 @@ public actor FlutterDaemon {
 
     public func disableDiscovery() async throws {
         isDiscoveryEnabled = false
+        discoveryActive = false
         guard isRunning, connected else { return }
         _ = try await call(.deviceDisable)
     }
@@ -208,6 +213,7 @@ public actor FlutterDaemon {
         guard isRunning else { return }
         isRunning = false
         connected = false
+        discoveryActive = false
         isStopping = false
         process = nil
         startTimeoutTask?.cancel()
@@ -237,6 +243,7 @@ public actor FlutterDaemon {
     private func enableAndSeed() async throws {
         _ = try await call(.deviceEnable)
         _ = try await call(.deviceGetDevices)
+        discoveryActive = true
     }
 
     private func call(_ method: DaemonMethod, params: DaemonRequestParams? = nil) async throws -> String {

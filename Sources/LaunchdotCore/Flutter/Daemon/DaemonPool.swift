@@ -132,13 +132,11 @@ public actor DaemonPool {
     }
 
     private func daemonExited(_ sdk: FlutterSDK, id: UUID) {
-        guard var entry = entries[sdk],
-              entry.daemon.id == id,
-              entry.supervised,
-              entry.interest > 0,
-              entry.restartTask == nil else { return }
+        guard var entry = entries[sdk], entry.daemon.id == id else { return }
         let uptime = entry.startedAt.map { $0.duration(to: .now) } ?? .zero
         entry.startedAt = nil
+        entries[sdk] = entry
+        guard entry.supervised, entry.interest > 0, entry.restartTask == nil else { return }
         entry.failures = uptime >= restartPolicy.healthyUptime ? 1 : entry.failures + 1
         if entry.failures >= restartPolicy.maxConsecutiveFailures {
             entry.supervised = false

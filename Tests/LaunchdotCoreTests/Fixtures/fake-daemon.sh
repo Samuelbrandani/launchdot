@@ -41,7 +41,12 @@ while IFS= read -r line; do
       ;;
     *'"device.enable"'*)
       log "device.enable"
-      echo '[{"id":'"${request_id}"'}]'
+      enables=$(grep -c '^device.enable$' "${FAKE_DAEMON_LOG}")
+      if [ "${enables}" = "${FAKE_DAEMON_FAIL_ENABLE_AT}" ]; then
+        echo '[{"id":'"${request_id}"',"error":"Device discovery unavailable"}]'
+      else
+        echo '[{"id":'"${request_id}"'}]'
+      fi
       ;;
     *'"device.disable"'*)
       log "device.disable"
