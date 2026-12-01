@@ -121,6 +121,7 @@ public final class DotPanelController {
         appliedPresentation = new
         shrinkTask?.cancel()
         panel.acceptsKey = new == .panel
+        if new == .panel { panel.makeKey() }
         applyLifetime(lifetime.presentationChanged(to: new))
         updateOutsideClickMonitor()
         if DotLayout.isExpansion(from: old, to: new) {

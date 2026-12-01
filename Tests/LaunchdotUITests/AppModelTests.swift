@@ -132,7 +132,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(notified.value, [.specific(displayUUID: "STUDIO")])
     }
 
-    func testSetPlacementModeKeepsTheChosenDisplayWhenSwitchingBackToSpecific() {
+    func testSwitchingBackToSpecificAfterMainSelectsTheMainDisplay() {
         let model = makeModel(provider: FakeProvider(handles: []))
         model.screens = [DisplayResolverTests.builtIn, DisplayResolverTests.studio]
         model.setPlacementMode(.specific)

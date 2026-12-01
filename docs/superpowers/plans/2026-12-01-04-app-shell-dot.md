@@ -2488,7 +2488,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(notified.value, [.specific(displayUUID: "STUDIO")])
     }
 
-    func testSetPlacementModeKeepsTheChosenDisplayWhenSwitchingBackToSpecific() {
+    func testSwitchingBackToSpecificAfterMainSelectsTheMainDisplay() {
         let model = makeModel(provider: FakeProvider(handles: []))
         model.screens = [DisplayResolverTests.builtIn, DisplayResolverTests.studio]
         model.setPlacementMode(.specific)
@@ -4064,6 +4064,7 @@ public final class DotPanelController {
         appliedPresentation = new
         shrinkTask?.cancel()
         panel.acceptsKey = new == .panel
+        if new == .panel { panel.makeKey() }
         applyLifetime(lifetime.presentationChanged(to: new))
         updateOutsideClickMonitor()
         if DotLayout.isExpansion(from: old, to: new) {
@@ -4578,7 +4579,7 @@ Use a folder that contains at least one Flutter project (or any root plan 02's s
 
 | Check | Expected |
 |---|---|
-| Type in Terminal or an editor, hover the dot, click Run menus in the panel | The editor's text cursor and active-app highlight do not change; keystrokes keep going to the editor until you click a text field |
+| Type in Terminal or an editor, hover the dot, click Run menus in the panel | The editor's text cursor and active-app highlight do not change; keystrokes go to the panel while it is open and return to the editor when it closes |
 | Switch Spaces (Ctrl + arrow) | The dot is on every Space |
 | Put a Safari or Terminal window in full screen | The dot is visible over the full-screen app |
 | A normal app window overlapping the edge | The dot stays above it |
