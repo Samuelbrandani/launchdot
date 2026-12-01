@@ -16,8 +16,4 @@ public enum RunStatus: String, Sendable {
     case reloading
     case stopped
     case failed
-
-    public var isTerminal: Bool {
-        self == .stopped || self == .failed
-    }
 }
