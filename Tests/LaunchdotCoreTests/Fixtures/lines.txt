@@ -1,0 +1,4 @@
+sim-1	iPhone 17
+
+browser
+  chrome  	  Chrome Dev  
