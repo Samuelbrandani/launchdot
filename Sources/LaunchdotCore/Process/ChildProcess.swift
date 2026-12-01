@@ -13,6 +13,7 @@ public final class ChildProcess: @unchecked Sendable {
     private let inputPipe = Pipe()
     private let outputPipe = Pipe()
     private let writeLock = NSLock()
+    private let stateLock = NSLock()
     private let usePseudoTerminal: Bool
     private var terminal: PseudoTerminal?
     private var ownsProcessGroup = false
@@ -80,17 +81,18 @@ public final class ChildProcess: @unchecked Sendable {
         if let pseudoTerminal {
             pseudoTerminal.closeSlave()
             let leadsOwnGroup = getpgid(process.processIdentifier) == process.processIdentifier
-            writeLock.withLock { ownsProcessGroup = leadsOwnGroup }
+            stateLock.withLock { ownsProcessGroup = leadsOwnGroup }
         }
     }
 
     public func write(_ text: String) throws {
-        try writeLock.withLock {
-            if usePseudoTerminal {
-                guard let terminal else { throw ChildProcessError.notStarted }
-                try terminal.write(Data(text.utf8))
-            } else {
-                try inputPipe.fileHandleForWriting.write(contentsOf: Data(text.utf8))
+        let data = Data(text.utf8)
+        if usePseudoTerminal {
+            guard let terminal = stateLock.withLock({ terminal }) else { throw ChildProcessError.notStarted }
+            try terminal.write(data)
+        } else {
+            try writeLock.withLock {
+                try inputPipe.fileHandleForWriting.write(contentsOf: data)
             }
         }
     }
@@ -112,7 +114,7 @@ public final class ChildProcess: @unchecked Sendable {
     }
 
     private var leadsOwnGroup: Bool {
-        writeLock.withLock { ownsProcessGroup }
+        stateLock.withLock { ownsProcessGroup }
     }
 
     private func send(_ signalNumber: Int32) {
@@ -133,7 +135,7 @@ public final class ChildProcess: @unchecked Sendable {
     private func makePseudoTerminalIfNeeded() throws -> PseudoTerminal? {
         guard usePseudoTerminal else { return nil }
         let created = try PseudoTerminal()
-        writeLock.withLock { terminal = created }
+        stateLock.withLock { terminal = created }
         return created
     }
 

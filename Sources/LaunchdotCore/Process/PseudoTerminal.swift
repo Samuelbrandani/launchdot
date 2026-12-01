@@ -11,10 +11,12 @@ final class PseudoTerminal: @unchecked Sendable {
     static let rows: UInt16 = 50
     static let columns: UInt16 = 200
     private static let readChunkSize = 65_536
+    private static let writeReadinessPollMilliseconds: Int32 = 50
 
     private let master: Int32
     private let slave: Int32
     private let lock = NSLock()
+    private let writeLock = NSLock()
     private var masterIsOpen = true
     private var slaveIsOpen = true
     private var source: DispatchSourceRead?
@@ -30,6 +32,7 @@ final class PseudoTerminal: @unchecked Sendable {
         slave = slaveDescriptor
         _ = fcntl(master, F_SETFD, FD_CLOEXEC)
         _ = fcntl(slave, F_SETFD, FD_CLOEXEC)
+        _ = fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK)
         var attributes = termios()
         if tcgetattr(slave, &attributes) == 0 {
             attributes.c_lflag &= ~tcflag_t(ECHO)
@@ -77,21 +80,36 @@ final class PseudoTerminal: @unchecked Sendable {
     }
 
     func write(_ data: Data) throws {
-        try lock.withLock {
-            guard masterIsOpen else { throw ChildProcessError.terminalClosed }
+        try writeLock.withLock {
             try data.withUnsafeBytes { raw in
                 guard let base = raw.baseAddress else { return }
                 var offset = 0
                 while offset < raw.count {
-                    let written = Darwin.write(master, base + offset, raw.count - offset)
-                    if written < 0 {
-                        if errno == EINTR { continue }
-                        throw ChildProcessError.writeFailed(errno)
+                    offset += try writeAvailable(from: base + offset, count: raw.count - offset)
+                    if offset < raw.count {
+                        waitUntilWritable()
                     }
-                    offset += written
                 }
             }
         }
+    }
+
+    private func writeAvailable(from pointer: UnsafeRawPointer, count: Int) throws -> Int {
+        try lock.withLock {
+            guard masterIsOpen else { throw ChildProcessError.terminalClosed }
+            while true {
+                let written = Darwin.write(master, pointer, count)
+                if written >= 0 { return written }
+                if errno == EINTR { continue }
+                if errno == EAGAIN { return 0 }
+                throw ChildProcessError.writeFailed(errno)
+            }
+        }
+    }
+
+    private func waitUntilWritable() {
+        var descriptor = pollfd(fd: master, events: Int16(POLLOUT), revents: 0)
+        _ = poll(&descriptor, 1, Self.writeReadinessPollMilliseconds)
     }
 
     func shutDown() {

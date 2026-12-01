@@ -70,6 +70,43 @@ final class ChildProcessPseudoTerminalTests: XCTestCase {
         try await eventually { kill(grandchild, 0) == -1 }
     }
 
+    func testTerminateIsNotBlockedByAStalledWrite() async throws {
+        let exited = LockedValue(false)
+        let writeFinished = LockedValue(false)
+        let child = terminalShell("sleep 30")
+        try child.start(onOutput: { _ in }, onExit: { _ in exited.mutate { $0 = true } })
+        let payload = String(repeating: "x\n", count: 524_288)
+        Thread.detachNewThread {
+            _ = try? child.write(payload)
+            writeFinished.mutate { $0 = true }
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertFalse(writeFinished.value)
+        await child.terminate(grace: .zero)
+        try await eventually { exited.value }
+        try await eventually { writeFinished.value }
+        XCTAssertThrowsError(try child.write("x"))
+    }
+
+    func testPipeModeTerminateIsNotBlockedByAStalledWrite() async throws {
+        let exited = LockedValue(false)
+        let child = ChildProcess(
+            executable: URL(fileURLWithPath: "/bin/sh"),
+            arguments: ["-c", "sleep 30"],
+            workingDirectory: FileManager.default.temporaryDirectory,
+            environment: ProcessInfo.processInfo.environment
+        )
+        try child.start(onOutput: { _ in }, onExit: { _ in exited.mutate { $0 = true } })
+        let payload = String(repeating: "x", count: 1_048_576)
+        Thread.detachNewThread {
+            _ = try? child.write(payload)
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        await child.terminate(grace: .zero)
+        try await eventually { exited.value }
+        XCTAssertFalse(child.isRunning)
+    }
+
     func testPipeModeIsUnchangedByDefault() async throws {
         let output = LockedValue(Data())
         let exitStatus = LockedValue<Int32?>(nil)
