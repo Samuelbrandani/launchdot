@@ -272,6 +272,23 @@ final class ProjectCatalogTests: XCTestCase {
         XCTAssertEqual(after, ["deep", "top"])
     }
 
+    func testChangeInsideBrokenConfigFolderDoesNotSurfaceNestedProjects() async throws {
+        let temp = try TempDirectory()
+        try temp.write("ws/bad/\(ConfigLoader.fileName)", "targets: [")
+        let catalog = try makeCatalog(temp)
+        await catalog.scan()
+
+        try temp.marker("ws/bad/nested")
+        await catalog.handle(changes: [
+            ChangeEvent(path: temp.path("ws/bad/nested").path, isDirectory: true)
+        ])
+
+        let entries = await catalog.entries
+        XCTAssertTrue(entries.isEmpty)
+        let failures = await catalog.configFailures
+        XCTAssertEqual(failures.map(\.folder.path), [temp.path("ws/bad").path])
+    }
+
     func testChangeBatchWithIrrelevantEventsDoesNotPublish() async throws {
         let temp = try TempDirectory()
         try temp.marker("ws/app")

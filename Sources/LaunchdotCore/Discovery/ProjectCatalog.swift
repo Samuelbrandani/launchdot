@@ -123,7 +123,7 @@ public actor ProjectCatalog {
         let plans = WatchChangePlanner.plan(
             changes: changes,
             roots: roots + extraFolders,
-            knownProjectFolders: Set(byFolder.keys),
+            knownProjectFolders: Set(byFolder.keys).union(failuresByFolder.keys),
             maxDepth: scanDepth
         )
         guard !plans.isEmpty else { return }
