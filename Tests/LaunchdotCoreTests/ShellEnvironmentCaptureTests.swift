@@ -53,6 +53,17 @@ final class ShellEnvironmentCaptureTests: XCTestCase {
         XCTAssertLessThan(ContinuousClock.now - started, timeout + .milliseconds(1500))
     }
 
+    func testZeroTimeoutReportsTimeoutWithoutSignallingOwnProcessGroup() async throws {
+        let temp = try TempDirectory()
+        let shell = try fakeShell("sleep 1", in: temp)
+        do {
+            _ = try await ShellEnvironmentCapture.capture(shell: shell, timeout: .zero)
+            XCTFail("expected a timeout")
+        } catch {
+            XCTAssertEqual(error as? ShellCaptureError, .timedOut)
+        }
+    }
+
     func testCaptureWithoutMarkerThrows() async throws {
         let temp = try TempDirectory()
         let shell = try fakeShell("echo nothing useful", in: temp)

@@ -70,7 +70,7 @@ public struct ShellEnvironmentCapture: Sendable {
                 return .timedOut
             }
             let first = await group.next() ?? .launchFailed
-            if case .timedOut = first {
+            if case .timedOut = first, process.isRunning, process.processIdentifier > 0 {
                 kill(process.processIdentifier, SIGKILL)
             }
             group.cancelAll()
