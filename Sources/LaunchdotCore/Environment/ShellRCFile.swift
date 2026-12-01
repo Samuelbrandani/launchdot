@@ -21,7 +21,7 @@ public struct RCFileStamp: Codable, Hashable, Sendable {
 public enum RCFileStamps {
     public static func current(home: URL) -> [RCFileStamp] {
         ShellRCFile.allCases.map { file in
-            let path = home.appendingPathComponent(file.rawValue).path
+            let path = home.appendingPathComponent(file.rawValue).resolvingSymlinksInPath().path
             let attributes = try? FileManager.default.attributesOfItem(atPath: path)
             let date = attributes?[.modificationDate] as? Date
             return RCFileStamp(name: file.rawValue, modifiedAt: date?.timeIntervalSince1970)

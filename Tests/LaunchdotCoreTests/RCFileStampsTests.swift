@@ -24,6 +24,24 @@ final class RCFileStampsTests: XCTestCase {
         XCTAssertNotEqual(before, RCFileStamps.current(home: temp.path("home")))
     }
 
+    func testStampFollowsSymlinkedRcFileToItsTarget() throws {
+        let temp = try TempDirectory()
+        try temp.makeDirectory("home")
+        try temp.write("dotfiles/zshrc", "export A=1")
+        try temp.setModificationDate("dotfiles/zshrc", secondsSince1970: 1_700_000_000)
+        try FileManager.default.createSymbolicLink(
+            at: temp.path("home/.zshrc"),
+            withDestinationURL: temp.path("dotfiles/zshrc")
+        )
+
+        let before = RCFileStamps.current(home: temp.path("home"))
+        XCTAssertEqual(before.first { $0.name == ".zshrc" }?.modifiedAt, 1_700_000_000)
+
+        try temp.setModificationDate("dotfiles/zshrc", secondsSince1970: 1_700_000_500)
+        let after = RCFileStamps.current(home: temp.path("home"))
+        XCTAssertEqual(after.first { $0.name == ".zshrc" }?.modifiedAt, 1_700_000_500)
+    }
+
     func testFallbackAppendsToolDirectoriesAfterExistingPath() {
         let home = URL(fileURLWithPath: "/Users/dev")
         let environment = EnvironmentFallback.environment(base: ["PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"], home: home)
