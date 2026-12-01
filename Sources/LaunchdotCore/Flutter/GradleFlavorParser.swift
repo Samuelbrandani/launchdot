@@ -19,7 +19,7 @@ enum GradleFlavorParser {
     }
 
     private static func strippingComments(from source: String) -> [Character] {
-        let characters = Array(source)
+        let characters = Array(source.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n"))
         var result: [Character] = []
         var index = 0
         while index < characters.count {
@@ -88,27 +88,35 @@ enum GradleFlavorParser {
     private static func topLevelHeaders(in body: [Character]) -> [String] {
         var headers: [String] = []
         var depth = 0
-        var pending = ""
+        var line = ""
+        var previousLine = ""
         for character in body {
             switch character {
             case "{":
                 if depth == 0 {
-                    headers.append(pending.trimmingCharacters(in: .whitespacesAndNewlines))
-                    pending = ""
+                    let current = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                    headers.append(current.isEmpty ? previousLine : current)
+                    line = ""
+                    previousLine = ""
                 }
                 depth += 1
             case "}":
                 depth -= 1
                 if depth == 0 {
-                    pending = ""
+                    line = ""
+                    previousLine = ""
                 }
             case "\n":
                 if depth == 0 {
-                    pending = ""
+                    let current = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !current.isEmpty {
+                        previousLine = current
+                    }
+                    line = ""
                 }
             default:
                 if depth == 0 {
-                    pending.append(character)
+                    line.append(character)
                 }
             }
         }

@@ -76,4 +76,45 @@ final class GradleFlavorParserTests: XCTestCase {
         let source = "android { productFlavors { dev { } dev { } } }"
         XCTAssertEqual(GradleFlavorParser.flavorNames(in: source), ["dev"])
     }
+
+    func testCRLFLineEndingsWithComments() {
+        let source = [
+            "android {",
+            "    // flavors below",
+            "    productFlavors {",
+            "        // development",
+            "        dev {",
+            "            dimension \"env\"",
+            "        }",
+            "        prod { dimension \"env\" }",
+            "    }",
+            "}",
+        ].joined(separator: "\r\n")
+        XCTAssertEqual(GradleFlavorParser.flavorNames(in: source), ["dev", "prod"])
+    }
+
+    func testCarriageReturnOnlyLineEndings() {
+        let source = ["android {", "    productFlavors {", "        // c", "        dev { }", "        prod { }", "    }", "}"].joined(separator: "\r")
+        XCTAssertEqual(GradleFlavorParser.flavorNames(in: source), ["dev", "prod"])
+    }
+
+    func testAllmanStyleBraces() {
+        let source = """
+        android
+        {
+            productFlavors
+            {
+                dev
+                {
+                    dimension "env"
+                }
+
+                prod
+                {
+                }
+            }
+        }
+        """
+        XCTAssertEqual(GradleFlavorParser.flavorNames(in: source), ["dev", "prod"])
+    }
 }
