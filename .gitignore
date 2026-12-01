@@ -5,3 +5,6 @@ DerivedData/
 *.xcworkspace/
 .swiftpm/
 .superpowers/
+.execution/
+.build/
+Package.resolved
