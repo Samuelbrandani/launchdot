@@ -17,6 +17,14 @@ case "${FAKE_DAEMON_MODE}" in
 esac
 
 log "start $*"
+
+if [ "${FAKE_DAEMON_MODE}" = "crash" ]; then
+  starts=$(grep -c '^start' "${FAKE_DAEMON_LOG}")
+  if [ "${starts}" -le "${FAKE_DAEMON_CRASHES}" ]; then
+    ( sleep 0.5; kill -9 $$ ) >/dev/null 2>&1 &
+  fi
+fi
+
 echo '[{"event":"daemon.connected","params":{"version":"0.6.1","pid":4242}}]'
 
 IPHONE='{"id":"sim-1","name":"iPhone 17","platform":"ios","emulator":true,"category":"mobile","platformType":"ios","ephemeral":true,"emulatorId":"apple_ios_simulator"}'

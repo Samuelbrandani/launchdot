@@ -107,4 +107,19 @@ final class DeviceCatalogTests: XCTestCase {
         try await eventually { await MainActor.run { catalog.devices.map(\.id) == ["sim-1", "emulator-5554"] } }
         await pool.shutdown()
     }
+
+    func testRepeatedDaemonCrashesSurfaceThroughDiscoveryFailure() async throws {
+        let fixture = try FakeDaemonFixture(mode: .crash, crashes: 100)
+        let environment = fixture.environment
+        let pool = DaemonPool(
+            environment: { environment },
+            idleTimeout: .seconds(300),
+            restartPolicy: DaemonRestartPolicy(sleep: { _ in })
+        )
+        let catalog = DeviceCatalog(pool: pool, cacheURL: makeCacheURL())
+        catalog.setInterest(.panelOpen, active: true, sdk: fixture.sdk)
+        try await eventually { await MainActor.run { catalog.discoveryFailure == DeviceCatalog.daemonGaveUpMessage } }
+        XCTAssertEqual(fixture.startCount, 5)
+        await pool.shutdown()
+    }
 }

@@ -5,6 +5,7 @@ enum FakeDaemonMode: String {
     case normal
     case neverConnect = "never-connect"
     case exitEarly = "exit-early"
+    case crash
 }
 
 struct FakeDaemonFixture {
@@ -13,7 +14,7 @@ struct FakeDaemonFixture {
     let environment: [String: String]
     let logURL: URL
 
-    init(mode: FakeDaemonMode = .normal) throws {
+    init(mode: FakeDaemonMode = .normal, crashes: Int = 0) throws {
         let script = try XCTUnwrap(Bundle.module.url(forResource: "fake-daemon", withExtension: "sh", subdirectory: "Fixtures"))
         let invocation = ["/bin/bash", script.path]
         logURL = FileManager.default.temporaryDirectory.appendingPathComponent("fake-daemon-\(UUID().uuidString).log")
@@ -21,12 +22,17 @@ struct FakeDaemonFixture {
         alternateSDK = FlutterSDK(invocation: invocation, workingDirectory: URL(fileURLWithPath: "/tmp"))
         environment = ProcessInfo.processInfo.environment.merging([
             "FAKE_DAEMON_LOG": logURL.path,
-            "FAKE_DAEMON_MODE": mode.rawValue
+            "FAKE_DAEMON_MODE": mode.rawValue,
+            "FAKE_DAEMON_CRASHES": String(crashes)
         ]) { _, new in new }
     }
 
     var logLines: [String] {
         guard let text = try? String(contentsOf: logURL, encoding: .utf8) else { return [] }
         return text.split(separator: "\n").map(String.init)
+    }
+
+    var startCount: Int {
+        logLines.filter { $0 == "start daemon" }.count
     }
 }

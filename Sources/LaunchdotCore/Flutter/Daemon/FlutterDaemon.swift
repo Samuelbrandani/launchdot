@@ -21,6 +21,8 @@ public actor FlutterDaemon {
     private let sdk: FlutterSDK
     private let environment: [String: String]
     private let startTimeout: Duration
+    private let onUnexpectedExit: (@Sendable (UUID) async -> Void)?
+    private var isStopping = false
     private var process: ChildProcess?
     private var generation = 0
     private var splitter = LineSplitter()
@@ -33,10 +35,16 @@ public actor FlutterDaemon {
     public private(set) var isRunning = false
     public private(set) var isDiscoveryEnabled = false
 
-    public init(sdk: FlutterSDK, environment: [String: String], startTimeout: Duration = .seconds(60)) {
+    public init(
+        sdk: FlutterSDK,
+        environment: [String: String],
+        startTimeout: Duration = .seconds(60),
+        onUnexpectedExit: (@Sendable (UUID) async -> Void)? = nil
+    ) {
         self.sdk = sdk
         self.environment = environment
         self.startTimeout = startTimeout
+        self.onUnexpectedExit = onUnexpectedExit
         let (stream, continuation) = AsyncStream.makeStream(of: [Device].self, bufferingPolicy: .unbounded)
         devices = stream
         devicesContinuation = continuation
@@ -57,6 +65,7 @@ public actor FlutterDaemon {
     public func stop() async {
         guard isRunning, let child = process else { return }
         let stoppingGeneration = generation
+        isStopping = true
         if connected, let line = try? DaemonRequest(method: .daemonShutdown, params: nil, id: takeRequestId()).encodedLine() {
             try? child.write(line)
         }
@@ -92,6 +101,7 @@ public actor FlutterDaemon {
 
     private func spawn() throws {
         generation += 1
+        isStopping = false
         let current = generation
         let child = ChildProcess(
             executable: Self.launcher,
@@ -131,7 +141,7 @@ public actor FlutterDaemon {
             splitter.append(data).forEach(handle(line:))
         case .exit:
             splitter.flush().forEach(handle(line:))
-            finishProcess()
+            finishProcess(unexpected: !isStopping)
         }
     }
 
@@ -194,10 +204,11 @@ public actor FlutterDaemon {
         await child?.terminate(grace: .zero)
     }
 
-    private func finishProcess() {
+    private func finishProcess(unexpected: Bool = false) {
         guard isRunning else { return }
         isRunning = false
         connected = false
+        isStopping = false
         process = nil
         startTimeoutTask?.cancel()
         startTimeoutTask = nil
@@ -207,6 +218,12 @@ public actor FlutterDaemon {
         let requests = Array(pending.values)
         pending.removeAll()
         requests.forEach { $0.continuation.resume(throwing: FlutterDaemonError.processExited) }
+        if unexpected, let handler = onUnexpectedExit {
+            let daemonID = id
+            Task {
+                await handler(daemonID)
+            }
+        }
     }
 
     private func waitForConnection() async throws {

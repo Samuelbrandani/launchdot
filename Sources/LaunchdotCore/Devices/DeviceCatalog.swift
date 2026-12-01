@@ -9,6 +9,8 @@ public final class DeviceCatalog {
         let task: Task<Void, Never>
     }
 
+    static let daemonGaveUpMessage = "The Flutter daemon keeps crashing. Device discovery was stopped."
+
     public private(set) var devices: [Device]
     public private(set) var emulators: [Emulator]
     public private(set) var discoveryFailure: String?
@@ -30,6 +32,13 @@ public final class DeviceCatalog {
         cacheStore = store
         devices = snapshot?.devices.map { $0.settingState(.offline) } ?? []
         emulators = snapshot?.emulators ?? []
+        let giveUps = pool.giveUps
+        Task { [weak self] in
+            for await sdk in giveUps {
+                guard let self else { return }
+                await self.handleGiveUp(sdk)
+            }
+        }
     }
 
     public func setInterest(_ interest: DiscoveryInterest, active: Bool, sdk: FlutterSDK) {
@@ -122,6 +131,12 @@ public final class DeviceCatalog {
     private func relinquish(_ sdk: FlutterSDK) async {
         guard let daemon = holding.removeValue(forKey: sdk) else { return }
         try? await daemon.disableDiscovery()
+        await pool.release(sdk)
+    }
+
+    private func handleGiveUp(_ sdk: FlutterSDK) async {
+        discoveryFailure = Self.daemonGaveUpMessage
+        guard holding.removeValue(forKey: sdk) != nil else { return }
         await pool.release(sdk)
     }
 
