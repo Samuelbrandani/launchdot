@@ -34,6 +34,37 @@ private final class CapturedBytes: @unchecked Sendable {
     }
 }
 
+private final class TimeoutKillSwitch: @unchecked Sendable {
+    private let lock = NSLock()
+    private let process: ChildProcess
+    private var timedOut = false
+    private var launched = false
+
+    init(process: ChildProcess) {
+        self.process = process
+    }
+
+    func markLaunched() {
+        lock.withLock {
+            launched = true
+            if timedOut { killIfAlive() }
+        }
+    }
+
+    func markTimedOut() {
+        lock.withLock {
+            timedOut = true
+            if launched { killIfAlive() }
+        }
+    }
+
+    private func killIfAlive() {
+        let pid = process.processIdentifier
+        guard pid > 0, process.isRunning else { return }
+        kill(pid, SIGKILL)
+    }
+}
+
 public struct ShellEnvironmentCapture: Sendable {
     private enum Outcome: Sendable {
         case exited
@@ -45,6 +76,14 @@ public struct ShellEnvironmentCapture: Sendable {
     private static let script = "printf '%s' '\(ShellEnvironmentParser.beginMarker)'; env -0"
 
     public static func capture(shell: String, timeout: Duration) async throws -> [String: String] {
+        try await capture(shell: shell, timeout: timeout, beforeLaunch: {})
+    }
+
+    static func capture(
+        shell: String,
+        timeout: Duration,
+        beforeLaunch: @escaping @Sendable () async -> Void
+    ) async throws -> [String: String] {
         let collected = CapturedBytes()
         let process = ChildProcess(
             executable: URL(fileURLWithPath: shell),
@@ -52,14 +91,17 @@ public struct ShellEnvironmentCapture: Sendable {
             workingDirectory: FileManager.default.homeDirectoryForCurrentUser,
             environment: ProcessInfo.processInfo.environment
         )
+        let killSwitch = TimeoutKillSwitch(process: process)
         let outcome = await withTaskGroup(of: Outcome.self) { group in
             group.addTask {
-                await withCheckedContinuation { (continuation: CheckedContinuation<Outcome, Never>) in
+                await beforeLaunch()
+                return await withCheckedContinuation { (continuation: CheckedContinuation<Outcome, Never>) in
                     do {
                         try process.start(
                             onOutput: { collected.append($0) },
                             onExit: { _ in continuation.resume(returning: .exited) }
                         )
+                        killSwitch.markLaunched()
                     } catch {
                         continuation.resume(returning: .launchFailed)
                     }
@@ -70,8 +112,8 @@ public struct ShellEnvironmentCapture: Sendable {
                 return .timedOut
             }
             let first = await group.next() ?? .launchFailed
-            if case .timedOut = first, process.isRunning, process.processIdentifier > 0 {
-                kill(process.processIdentifier, SIGKILL)
+            if case .timedOut = first {
+                killSwitch.markTimedOut()
             }
             group.cancelAll()
             return first
