@@ -28,6 +28,7 @@ public final class AppModel {
     public var knownDisplayNames: [String: String]
     public var displayStatusMessage: String?
     public var isDotOnVisibleDisplay = true
+    public var reduceMotion = false
     public var isPanelMounted = false
     public var lastErrorMessage: String?
 
@@ -104,6 +105,10 @@ public final class AppModel {
 
     public var moonPhase: MoonPhase {
         MoonPhase.aggregate(samples: sessions.sessions.map { MoonPhaseSample(status: $0.status, progress: $0.buildProgress) })
+    }
+
+    public func moonMotion(highlighted: Bool) -> MoonMotionContext {
+        MoonMotionContext(edge: edge, isVisible: isDotOnVisibleDisplay, isHighlighted: highlighted, reduceMotion: reduceMotion)
     }
 
     public var pillContent: PillContent {

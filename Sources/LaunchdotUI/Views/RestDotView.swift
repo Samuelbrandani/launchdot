@@ -20,7 +20,7 @@ struct RestDotView: View {
 
     var body: some View {
         ZStack(alignment: alignment) {
-            MoonView(phase: model.moonPhase, edge: model.edge, animationsActive: model.isDotOnVisibleDisplay)
+            MoonView(phase: model.moonPhase, motion: model.moonMotion(highlighted: false))
                 .frame(width: DotLayout.dotDiameter, height: DotLayout.dotDiameter)
                 .offset(x: overshoot)
             if sessionCount > 1 {

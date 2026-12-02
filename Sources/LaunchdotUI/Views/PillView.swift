@@ -59,7 +59,7 @@ struct PillView: View {
 
     private var label: some View {
         HStack(spacing: 8) {
-            MoonView(phase: model.moonPhase, edge: model.edge, animationsActive: model.isDotOnVisibleDisplay)
+            MoonView(phase: model.moonPhase, motion: model.moonMotion(highlighted: true))
                 .frame(width: 16, height: 16)
             Text(content.title)
                 .font(Typography.font(.interface, size: 12, weight: .medium))
