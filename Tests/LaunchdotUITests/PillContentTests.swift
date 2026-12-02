@@ -68,4 +68,15 @@ final class PillContentTests: XCTestCase {
         XCTAssertEqual(DurationFormatter.short(.milliseconds(1500)), "1.5s")
         XCTAssertEqual(DurationFormatter.short(.seconds(2)), "2.0s")
     }
+
+    func testReloadWithUnknownDurationShowsSent() {
+        let content = PillContent.make(session: session(.running, reload: .zero), lastRun: nil)
+        XCTAssertEqual(content.reloadText, "sent")
+    }
+
+    func testReloadTextDescribesMeasuredDurations() {
+        XCTAssertEqual(ReloadText.describe(.zero), ReloadText.sent)
+        XCTAssertEqual(ReloadText.describe(.milliseconds(312)), "312ms")
+        XCTAssertEqual(ReloadText.describe(.milliseconds(1500)), "1.5s")
+    }
 }

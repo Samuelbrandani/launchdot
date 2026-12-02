@@ -42,6 +42,14 @@ public enum DurationFormatter {
     }
 }
 
+public enum ReloadText {
+    public static let sent = "sent"
+
+    public static func describe(_ duration: Duration) -> String {
+        duration == .zero ? sent : DurationFormatter.short(duration)
+    }
+}
+
 public struct PillContent: Equatable, Sendable {
     public enum Mode: Equatable, Sendable {
         case session
@@ -81,7 +89,7 @@ public struct PillContent: Equatable, Sendable {
         return PillContent(
             mode: .session,
             title: title,
-            reloadText: isFailed ? nil : session.lastReload.map(DurationFormatter.short),
+            reloadText: isFailed ? nil : session.lastReload.map(ReloadText.describe),
             canReload: session.status == .running,
             canStop: isActive(session.status),
             showsRun: session.status == .failed || session.status == .stopped

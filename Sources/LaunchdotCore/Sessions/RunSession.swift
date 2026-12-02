@@ -4,23 +4,27 @@ import Observation
 @MainActor
 @Observable
 public final class RunSession: Identifiable {
-    public let id = UUID()
+    public let id: UUID
     public let project: Project
     public let target: Target
     public let device: Device
     public let startedAt = Date()
+    public let logFileURL: URL?
     public private(set) var status: RunStatus = .starting
     public private(set) var webURL: URL?
     public private(set) var lastReload: Duration?
     public private(set) var failureSummary: String?
+    public private(set) var stopRequested = false
     @ObservationIgnored public let log = SessionLog()
     @ObservationIgnored let handle: any RunHandle
 
-    init(project: Project, target: Target, device: Device, handle: any RunHandle) {
+    init(id: UUID = UUID(), project: Project, target: Target, device: Device, handle: any RunHandle, logFileURL: URL? = nil) {
+        self.id = id
         self.project = project
         self.target = target
         self.device = device
         self.handle = handle
+        self.logFileURL = logFileURL
     }
 
     func matches(project: Project, target: Target, device: Device) -> Bool {
@@ -39,12 +43,37 @@ public final class RunSession: Identifiable {
         }
     }
 
+    func markStopRequested() {
+        stopRequested = true
+    }
+
     func apply(_ event: RunEvent) {
+        applyBatch([event])
+    }
+
+    @discardableResult
+    func applyBatch(_ events: [RunEvent]) -> [NotificationKind] {
+        var lines: [String] = []
+        var triggered: [NotificationKind] = []
+        for event in events {
+            let previous = status
+            if let line = event.logLine {
+                lines.append(line)
+            }
+            applyStatus(of: event)
+            if let kind = NotificationTrigger.kind(for: event, previousStatus: previous, userRequestedStop: stopRequested) {
+                triggered.append(kind)
+            }
+        }
+        log.append(contentsOf: lines)
+        return triggered
+    }
+
+    private func applyStatus(of event: RunEvent) {
         switch event {
-        case .log(let line):
-            log.append(line)
-        case .progress(let message):
-            log.append(message)
+        case .log:
+            break
+        case .progress:
             if status == .starting {
                 status = .building
             }
