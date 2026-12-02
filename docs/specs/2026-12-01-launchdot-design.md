@@ -306,7 +306,7 @@ Launchdot is always on screen and always running, next to the heaviest processes
 | Launch to dot visible | < 300 ms (cold), < 150 ms (warm) | `os_signpost` + Instruments App Launch |
 | Idle CPU (no sessions, panel closed) | 0.0% average, no periodic wakeups from Launchdot code | Activity Monitor, `powermetrics --samplers tasks` |
 | Idle memory (Launchdot process only) | < 60 MB resident | Instruments Allocations, `footprint` |
-| Idle energy impact | "Low" / ≤ 0.5 in Activity Monitor | Energy Log |
+| Idle energy impact | "Low" / ≤ 0.5 in Activity Monitor | Power Profiler (Energy Log on older Xcode) |
 | CPU with 2 running sessions, panel closed | < 1% average | `powermetrics` |
 | Hover → pill fully expanded | ≤ 1 frame to respond, ≤ 150 ms animation, no dropped frames at 120 Hz | Instruments Animation Hitches |
 | Click → reload request written to `flutter run` stdin | < 5 ms | `os_signpost` interval |
@@ -393,7 +393,7 @@ Launchdot cannot make Flutter builds faster, but it can avoid making things wors
 ### 11.10 Measuring
 
 - `os_signpost` intervals around: launch to dot visible, hover to pill, click to reload request, reload request to `app.restart` response, log batch processing, process scan, project scan, environment capture.
-- `Tools/profile.sh` records with the built-in `xctrace` templates (Time Profiler, Allocations, Animation Hitches, Energy Log) by name, so measurements are repeatable without committing binary `.tracetemplate` files.
+- `Tools/profile.sh` records with the built-in `xctrace` templates (Time Profiler, Allocations, Animation Hitches, Power Profiler, falling back to Energy Log on older Xcode) by name, so measurements are repeatable without committing binary `.tracetemplate` files.
 - XCTest performance tests (`measure`) with the fake provider: log ingestion throughput, JSON event parsing, ring buffer, process table scan, project scan over a generated tree of 10,000 folders.
 - An idle soak test in CI: launch the app with no sessions for 10 minutes and assert zero wakeups attributed to Launchdot timers and stable memory. Counters are read through a telemetry snapshot the app writes when it receives `SIGUSR1` (kernel wakeups and `phys_footprint` of its own task, plus signpost counts), not over the control socket, so measuring does not exercise the code under test.
 

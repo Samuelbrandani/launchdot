@@ -24,7 +24,7 @@
 - Commit messages: Conventional Commits, English, no co-author lines.
 
 **Deviations from the spec and contract (decided here, with reasons):**
-1. **Instruments templates.** The spec (§11.10) asks for committed templates under `Tools/Instruments/`. `.tracetemplate` files are binary, can only be authored in the Instruments GUI, cannot be reviewed in a diff and drift with each Xcode version. `Tools/profile.sh` uses the **built-in** `xctrace` templates (`Time Profiler`, `Allocations`, `Animation Hitches`, `Energy Log`) by name, so the measurement is repeatable without binary blobs.
+1. **Instruments templates.** The spec (§11.10) asks for committed templates under `Tools/Instruments/`. `.tracetemplate` files are binary, can only be authored in the Instruments GUI, cannot be reviewed in a diff and drift with each Xcode version. `Tools/profile.sh` uses the **built-in** `xctrace` templates (`Time Profiler`, `Allocations`, `Animation Hitches`, `Power Profiler`, falling back to `Energy Log` on older Xcode) by name, so the measurement is repeatable without binary blobs.
 2. **Idle soak counters do not travel over the control socket.** The contract fixes no diagnostics request in Plan 08's `ControlRequest`, and answering over the socket would couple the idle test to the accept path it is supposed to observe. The soak uses `SIGUSR1` (a `DispatchSource` signal source: event-driven, zero idle cost, no dependency on Plan 08) and a JSON file. See "Decision record: idle soak method" below.
 3. **"Zero timer wakeups" gate** is two-level: signpost-counted background work must be exactly zero during idle (deterministic), and kernel interrupt wakeups must stay under a noise floor of 6 per minute, which sits below the slowest periodic timer any plan introduces (3 s = 20 per minute).
 4. **Idle memory** is gated on `phys_footprint` (what the spec's `footprint` tool reports), not RSS. RSS includes shared AppKit frameworks and would exceed 60 MB for a healthy app; RSS is used only to check stability (growth).
@@ -2483,37 +2483,47 @@ readonly DEFAULT_TIME_LIMIT="30s"
 readonly KINDS=(time-profiler allocations hitches energy)
 
 usage() {
-  cat >&2 <<'EOF'
+  cat >&2 <<'USAGE'
 usage: Tools/profile.sh <kind> <Launchdot.app> [time-limit=30s]
 kinds: time-profiler | allocations | hitches | energy | all
 output: build/profiles/<timestamp>/<kind>.trace (override the folder with PROFILE_OUTPUT_DIR)
-EOF
+USAGE
   exit 64
 }
 
-template_for() {
+is_kind() {
+  local candidate="$1" each
+  for each in "${KINDS[@]}" all; do
+    [[ "$candidate" == "$each" ]] && return 0
+  done
+  return 1
+}
+
+template_candidates() {
   case "$1" in
     time-profiler) echo "Time Profiler" ;;
     allocations) echo "Allocations" ;;
     hitches) echo "Animation Hitches" ;;
-    energy) echo "Energy Log" ;;
+    energy) printf '%s\n' "Power Profiler" "Energy Log" ;;
     *) usage ;;
   esac
 }
 
-require_template() {
-  local template="$1"
-  if ! xcrun xctrace list templates | grep -Fxq "$template"; then
-    echo "xctrace has no template named '$template'. Available templates:" >&2
-    xcrun xctrace list templates >&2
-    exit 1
-  fi
+resolve_template() {
+  local kind="$1" candidate
+  while IFS= read -r candidate; do
+    if grep -Fxq "$candidate" <<<"$available_templates"; then
+      echo "$candidate"
+      return 0
+    fi
+  done < <(template_candidates "$kind")
+  echo "xctrace has no template for '$kind' (tried: $(template_candidates "$kind" | paste -sd, -)). Available templates:" >&2
+  echo "$available_templates" >&2
+  exit 1
 }
 
 record() {
-  local kind="$1" app="$2" limit="$3" template output
-  template="$(template_for "$kind")"
-  require_template "$template"
+  local kind="$1" template="$2" app="$3" limit="$4" output
   output="$out_dir/$kind.trace"
   rm -rf "$output"
   echo "recording '$template' for $limit -> $output"
@@ -2530,18 +2540,27 @@ record() {
 kind="$1"
 app="$2"
 limit="${3:-$DEFAULT_TIME_LIMIT}"
+is_kind "$kind" || usage
 [[ -d "$app" ]] || { echo "app bundle not found: $app" >&2; exit 66; }
+
+if [[ "$kind" == "all" ]]; then
+  selected=("${KINDS[@]}")
+else
+  selected=("$kind")
+fi
+
+available_templates="$(xcrun xctrace list templates)"
+templates=()
+for each in "${selected[@]}"; do
+  templates+=("$(resolve_template "$each")")
+done
 
 out_dir="${PROFILE_OUTPUT_DIR:-build/profiles/$(date +%Y%m%d-%H%M%S)}"
 mkdir -p "$out_dir"
 
-if [[ "$kind" == "all" ]]; then
-  for each in "${KINDS[@]}"; do
-    record "$each" "$app" "$limit"
-  done
-else
-  record "$kind" "$app" "$limit"
-fi
+for index in "${!selected[@]}"; do
+  record "${selected[$index]}" "${templates[$index]}" "$app" "$limit"
+done
 
 echo "traces in $out_dir"
 ```
@@ -2556,7 +2575,7 @@ Tools/profile.sh; echo "exit=$?"
 Tools/profile.sh bogus build/derived/Build/Products/Release/Launchdot.app; echo "exit=$?"
 ```
 
-Expected: both print the usage text and `exit=64` (the second because `template_for` calls `usage` for an unknown kind).
+Expected: both print the usage text and `exit=64` (the second because `is_kind` rejects an unknown kind before the app check and before any folder is created).
 
 - [ ] **Step 3: Record a real trace**
 
