@@ -42,6 +42,19 @@ targets:
         ENABLE_APP_SANDBOX: NO
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    postBuildScripts:
+      - name: Embed launchdot CLI
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          xcrun swift build -c release --arch arm64 --arch x86_64 --product launchdot --package-path "$SRCROOT" --scratch-path "$DERIVED_FILE_DIR/cli-build"
+          CLI_BIN_PATH="$(xcrun swift build -c release --arch arm64 --arch x86_64 --product launchdot --package-path "$SRCROOT" --scratch-path "$DERIVED_FILE_DIR/cli-build" --show-bin-path)"
+          mkdir -p "$CODESIGNING_FOLDER_PATH/Contents/Helpers"
+          cp "$CLI_BIN_PATH/launchdot" "$CODESIGNING_FOLDER_PATH/Contents/Helpers/launchdot"
+          if [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
+            codesign --force --options runtime --sign "$EXPANDED_CODE_SIGN_IDENTITY" "$CODESIGNING_FOLDER_PATH/Contents/Helpers/launchdot"
+          fi
 schemes:
   Launchdot:
     build:
