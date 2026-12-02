@@ -6,7 +6,7 @@
 
 **Architecture:** Versions come from git tags (`scripts/version.sh`). `scripts/release.sh` archives with `xcodebuild`, exports with Developer ID, notarizes and staples the app, builds the DMG with `hdiutil` (`scripts/build-dmg.sh`), signs and notarizes the DMG, and writes `build/release/release.env`. `--dry-run` skips every step that needs secrets (unsigned build, plain DMG). One Sparkle appcast on GitHub Pages carries both channels: items of pre-release versions get `<sparkle:channel>beta</sparkle:channel>` from a small Swift finalizer run after `generate_appcast`. The app side is Sparkle behind a protocol (`UpdateControlling`), so `LaunchdotUI` and `LaunchdotCore` never import Sparkle.
 
-**Tech Stack:** Bash 3.2-compatible scripts checked with `shellcheck`, XcodeGen, `xcodebuild`, `codesign`, `xcrun notarytool`, `xcrun stapler`, `hdiutil`, `osascript`, Sparkle 2 (SwiftPM, `generate_appcast`, `generate_keys`), `rsvg-convert` (librsvg) for the icon, GitHub Actions on `macos-15`, Homebrew cask.
+**Tech Stack:** Bash 3.2-compatible scripts checked with `shellcheck`, XcodeGen, `xcodebuild`, `codesign`, `xcrun notarytool`, `xcrun stapler`, `hdiutil`, `osascript`, Sparkle 2 (SwiftPM, `generate_appcast`, `generate_keys`), `rsvg-convert` (librsvg) for the icon, GitHub Actions on `macos-latest` (matching `ci.yml`), Homebrew cask.
 
 **Spec:** `docs/specs/2026-12-01-launchdot-design.md` §10 (distribution and updates), §3.7 (app icon), §4.5 (auto-update channel preference).
 
@@ -2064,7 +2064,7 @@ on:
 
 jobs:
   dry-run:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -2108,7 +2108,7 @@ concurrency:
 
 jobs:
   release:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 60
     env:
       NOTARY_PROFILE: launchdot-notary
