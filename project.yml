@@ -48,10 +48,15 @@ targets:
         basedOnDependencyAnalysis: false
         script: |
           set -euo pipefail
-          xcrun swift build -c release --arch arm64 --arch x86_64 --product launchdot --package-path "$SRCROOT" --scratch-path "$DERIVED_FILE_DIR/cli-build"
-          CLI_BIN_PATH="$(xcrun swift build -c release --arch arm64 --arch x86_64 --product launchdot --package-path "$SRCROOT" --scratch-path "$DERIVED_FILE_DIR/cli-build" --show-bin-path)"
+          CLI_SLICES=()
+          for CLI_ARCH in arm64 x86_64; do
+            CLI_SCRATCH="$DERIVED_FILE_DIR/cli-build-$CLI_ARCH"
+            env -i PATH="$PATH" HOME="$HOME" DEVELOPER_DIR="$DEVELOPER_DIR" xcrun swift build -c release --arch "$CLI_ARCH" --product launchdot --package-path "$SRCROOT" --scratch-path "$CLI_SCRATCH"
+            CLI_BIN_PATH="$(env -i PATH="$PATH" HOME="$HOME" DEVELOPER_DIR="$DEVELOPER_DIR" xcrun swift build -c release --arch "$CLI_ARCH" --product launchdot --package-path "$SRCROOT" --scratch-path "$CLI_SCRATCH" --show-bin-path)"
+            CLI_SLICES+=("$CLI_BIN_PATH/launchdot")
+          done
           mkdir -p "$CODESIGNING_FOLDER_PATH/Contents/Helpers"
-          cp "$CLI_BIN_PATH/launchdot" "$CODESIGNING_FOLDER_PATH/Contents/Helpers/launchdot"
+          lipo -create "${CLI_SLICES[@]}" -output "$CODESIGNING_FOLDER_PATH/Contents/Helpers/launchdot"
           if [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
             TIMESTAMP_FLAG="--timestamp=none"
             case "${EXPANDED_CODE_SIGN_IDENTITY_NAME:-$EXPANDED_CODE_SIGN_IDENTITY}" in
