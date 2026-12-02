@@ -286,7 +286,7 @@ A local control surface over the same `Core`.
 - Device disconnected: session moves to `stopped` with reason, stays in the list until dismissed.
 - Daemon crash: restarted with exponential backoff (1 s, doubling, capped at 30 s; the delay resets after 60 s of healthy uptime). After 5 consecutive failures it gives up and Devices shows the failure; sessions already running keep their own process.
 - Unresponsive stop: SIGTERM, SIGKILL after 5 s.
-- Quit with active sessions: asks "stop sessions" or "keep running"; kept processes appear as stray on next launch.
+- Quit with active sessions: asks "stop sessions" or "keep running". "Keep running" applies to Flutter sessions only: `flutter run` and the app outlive Launchdot without hot reload or logs, and appear as stray processes on next launch. Command sessions (§4.4) always stop on quit, because their pseudo-terminal belongs to Launchdot and the CLI blocks once it closes. Flutter daemons are shut down on quit, waiting at most 3 s.
 
 ## 10. Distribution and updates
 

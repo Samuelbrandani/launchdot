@@ -6,9 +6,12 @@ extension SessionStore {
     }
 
     public func stopAll() async {
-        let live = liveSessions
+        await stop(liveSessions)
+    }
+
+    public func stop(_ sessionsToStop: [RunSession]) async {
         await withTaskGroup(of: Void.self) { group in
-            for session in live {
+            for session in sessionsToStop {
                 group.addTask { await self.stop(session) }
             }
         }
