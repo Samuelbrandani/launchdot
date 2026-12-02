@@ -1,0 +1,6 @@
+List of devices attached
+emulator-5554	device
+R58M123ABC	device
+0123456789	unauthorized
+ZX1G22	offline
+

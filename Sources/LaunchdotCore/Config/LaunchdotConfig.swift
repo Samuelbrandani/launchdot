@@ -95,6 +95,7 @@ public struct ProjectBlock: Decodable, Equatable, Sendable {
     public let fvm: FVMSetting?
     public let web: WebBlock?
     public let targets: [NamedTargetBlock]
+    public let command: CommandProviderConfig?
 
     private enum CodingKeys: String, CodingKey {
         case name, provider, cwd, fvm, web, targets
@@ -106,7 +107,8 @@ public struct ProjectBlock: Decodable, Equatable, Sendable {
         cwd: String? = nil,
         fvm: FVMSetting? = nil,
         web: WebBlock? = nil,
-        targets: [NamedTargetBlock] = []
+        targets: [NamedTargetBlock] = [],
+        command: CommandProviderConfig? = nil
     ) {
         self.name = name
         self.provider = provider
@@ -114,6 +116,7 @@ public struct ProjectBlock: Decodable, Equatable, Sendable {
         self.fvm = fvm
         self.web = web
         self.targets = targets
+        self.command = command
     }
 
     public init(from decoder: Decoder) throws {
@@ -124,6 +127,7 @@ public struct ProjectBlock: Decodable, Equatable, Sendable {
         fvm = try container.decodeIfPresent(FVMSetting.self, forKey: .fvm)
         web = try container.decodeIfPresent(WebBlock.self, forKey: .web)
         targets = try container.decodeIfPresent(TargetBlockList.self, forKey: .targets)?.entries ?? []
+        command = provider == .command ? try CommandProviderConfig(from: decoder) : nil
     }
 }
 

@@ -1,0 +1,42 @@
+{
+  "devices" : {
+    "com.apple.CoreSimulator.SimRuntime.iOS-18-2" : [
+      {
+        "dataPath" : "/Users/dev/Library/Developer/CoreSimulator/Devices/6F2C0A5E-1B7D-4C55-9A0B-3E8D7C1F2A10/data",
+        "udid" : "6F2C0A5E-1B7D-4C55-9A0B-3E8D7C1F2A10",
+        "isAvailable" : true,
+        "deviceTypeIdentifier" : "com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro",
+        "state" : "Booted",
+        "name" : "iPhone 16 Pro"
+      },
+      {
+        "udid" : "0B1D2C3E-4F50-4617-8A9B-ACBDCEDFE0F1",
+        "isAvailable" : true,
+        "state" : "Shutdown",
+        "name" : "iPhone 16"
+      }
+    ],
+    "com.apple.CoreSimulator.SimRuntime.tvOS-18-2" : [
+      {
+        "udid" : "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+        "isAvailable" : true,
+        "state" : "Booted",
+        "name" : "Apple TV 4K"
+      }
+    ],
+    "com.apple.CoreSimulator.SimRuntime.iOS-17-5" : [
+      {
+        "udid" : "11111111-2222-3333-4444-555555555555",
+        "isAvailable" : false,
+        "state" : "Booted",
+        "name" : "iPad Air (broken runtime)"
+      },
+      {
+        "udid" : "99999999-8888-7777-6666-555555555555",
+        "isAvailable" : true,
+        "state" : "Booted",
+        "name" : "iPad Air 11-inch"
+      }
+    ]
+  }
+}
