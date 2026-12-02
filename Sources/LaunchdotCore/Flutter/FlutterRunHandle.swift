@@ -33,6 +33,10 @@ public actor FlutterRunHandle: RunHandle {
         eventContinuation = continuation
     }
 
+    public nonisolated var processIdentifier: Int32 {
+        process.processIdentifier
+    }
+
     public func start() throws {
         let (output, outputContinuation) = AsyncStream.makeStream(of: ProcessOutput.self, bufferingPolicy: .unbounded)
         try process.start(

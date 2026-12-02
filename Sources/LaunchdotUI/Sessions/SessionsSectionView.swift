@@ -70,7 +70,7 @@ public struct SessionsSectionView: View {
                 }
                 LazyVStack(spacing: 2) {
                     ForEach(sessions) { session in
-                        SessionRowView(session: session, isActive: model.activeSessionID == session.id, actions: actions)
+                        SessionRowView(model: model, session: session, isActive: model.activeSessionID == session.id, actions: actions)
                     }
                 }
             }
@@ -84,6 +84,7 @@ public struct SessionsSectionView: View {
 }
 
 private struct SessionRowView: View {
+    let model: AppModel
     let session: RunSession
     let isActive: Bool
     let actions: SessionActions
@@ -118,6 +119,7 @@ private struct SessionRowView: View {
                 Text(session.startedAt, style: .timer)
                     .font(.system(size: 11).monospacedDigit())
                     .foregroundStyle(.secondary)
+                SessionMemoryLabel(model: model, sessionID: session.id)
                 if let lastReload = session.lastReload {
                     HStack(spacing: 2) {
                         Image(systemName: RowAction.reload.symbol)

@@ -60,7 +60,7 @@ public struct PanelView: View {
         case .devices:
             EmptyView()
         case .processes:
-            EmptyView()
+            ProcessesSectionView(model: model)
         case .log:
             LogSectionView(model: model)
         }
