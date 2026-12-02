@@ -3,8 +3,6 @@ import XCTest
 
 @MainActor
 final class SignpostInstrumentationTests: XCTestCase {
-    private static let reloadRequestCeilingNanoseconds: Double = 250_000_000
-
     private let device = Device(id: "sim-1", name: "iPhone 17", platform: .ios, kind: .simulator)
     private let project = Project(name: "demo", root: FileManager.default.temporaryDirectory)
 
@@ -23,7 +21,7 @@ final class SignpostInstrumentationTests: XCTestCase {
 
         XCTAssertEqual(Signposts.statistics(.reloadRequest).subtracting(requestBefore).count, 1)
         XCTAssertEqual(Signposts.statistics(.reloadRoundTrip).subtracting(roundTripBefore).count, 1)
-        XCTAssertLessThan(Signposts.statistics(.reloadRequest).subtracting(requestBefore).meanNanoseconds, Self.reloadRequestCeilingNanoseconds)
+        XCTAssertLessThan(Signposts.statistics(.reloadRequest).subtracting(requestBefore).meanNanoseconds, 5_000_000)
         try await eventually { Signposts.statistics(.logBatch).subtracting(batchBefore).count > 0 }
 
         await store.stop(session)
@@ -57,5 +55,30 @@ final class SignpostInstrumentationTests: XCTestCase {
         XCTAssertEqual(Signposts.statistics(.reloadRequest).subtracting(before).count, 0)
 
         await handle.stop()
+    }
+
+    func testFailedReloadEndsRequestIntervalExactlyOnce() async throws {
+        let script = try XCTUnwrap(Bundle.module.url(forResource: "fake-flutter", withExtension: "sh", subdirectory: "Fixtures"))
+        let provider = FlutterProvider(environment: ProcessInfo.processInfo.environment, invocation: ["/bin/bash", script.path])
+        let handle = try await provider.run(project: project, target: Target(name: "default"), device: device)
+        var events = handle.events.makeAsyncIterator()
+        while let event = await events.next() {
+            if case .started = event { break }
+        }
+        await handle.stop()
+        while await events.next() != nil {}
+
+        let before = Signposts.statistics(.reloadRequest)
+        do {
+            _ = try await ReloadTrace.trace { try await handle.hotReload() }
+            XCTFail("expected hotReload to throw after the process exited")
+        } catch {}
+        XCTAssertEqual(Signposts.statistics(.reloadRequest).subtracting(before).count, 1)
+    }
+
+    func testTraceEndsRequestIntervalWhenOperationNeverFinishesRequest() async {
+        let before = Signposts.statistics(.reloadRequest)
+        _ = await ReloadTrace.trace { Duration.zero }
+        XCTAssertEqual(Signposts.statistics(.reloadRequest).subtracting(before).count, 1)
     }
 }

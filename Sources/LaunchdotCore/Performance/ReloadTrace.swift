@@ -1,12 +1,36 @@
+import Foundation
+
 public enum ReloadTrace {
-    @TaskLocal private static var pending: SignpostToken?
+    @TaskLocal private static var pending: ReloadRequestSpan?
 
     public static func trace<T>(_ operation: () async throws -> T) async rethrows -> T {
-        try await $pending.withValue(Signposts.begin(.reloadRequest), operation: operation)
+        let span = ReloadRequestSpan(token: Signposts.begin(.reloadRequest))
+        defer { span.finish() }
+        return try await $pending.withValue(span, operation: operation)
     }
 
     static func finishRequest() {
-        guard let token = pending else { return }
-        Signposts.end(token)
+        pending?.finish()
+    }
+}
+
+final class ReloadRequestSpan: @unchecked Sendable {
+    private let token: SignpostToken
+    private let lock = NSLock()
+    private var finished = false
+
+    init(token: SignpostToken) {
+        self.token = token
+    }
+
+    func finish() {
+        let shouldEnd = lock.withLock {
+            guard !finished else { return false }
+            finished = true
+            return true
+        }
+        if shouldEnd {
+            Signposts.end(token)
+        }
     }
 }
