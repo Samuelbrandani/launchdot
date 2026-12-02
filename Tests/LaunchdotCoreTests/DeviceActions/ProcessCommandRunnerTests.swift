@@ -43,6 +43,25 @@ final class ProcessCommandRunnerTests: XCTestCase {
         }
     }
 
+    func testReturnsWhenBackgroundChildKeepsPipesOpen() async throws {
+        let started = ContinuousClock.now
+        let output = try await runner.run(CommandInvocation(executable: shell, arguments: ["-c", "echo out; echo err 1>&2; sleep 5 &"]))
+        XCTAssertLessThan(ContinuousClock.now - started, .seconds(4))
+        XCTAssertEqual(output.exitCode, 0)
+        XCTAssertEqual(output.text, "out\n")
+        XCTAssertEqual(output.errorText, "err\n")
+    }
+
+    func testUnwritableOutputFileThrowsAndRunnerStaysUsable() async throws {
+        let file = URL(fileURLWithPath: "/nonexistent-\(UUID().uuidString)/out.bin")
+        do {
+            _ = try await runner.run(CommandInvocation(executable: shell, arguments: ["-c", "printf abc"], standardOutputFile: file))
+            XCTFail("Expected an error")
+        } catch {}
+        let output = try await runner.run(CommandInvocation(executable: shell, arguments: ["-c", "echo ok"]))
+        XCTAssertEqual(output.text, "ok\n")
+    }
+
     func testStartedCommandStopsOnInterrupt() async throws {
         let running = try runner.start(CommandInvocation(executable: shell, arguments: ["-c", "sleep 30"]))
         let stillRunning = await running.exitCode(within: .milliseconds(100))

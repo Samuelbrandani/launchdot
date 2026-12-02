@@ -26,7 +26,6 @@ public struct ProcessCommandRunner: CommandRunner {
 
         process.standardInput = inputPipe
         process.standardError = errorPipe
-        errorCollector.attach(to: errorPipe.fileHandleForReading)
         if let fileURL = invocation.standardOutputFile {
             FileManager.default.createFile(atPath: fileURL.path, contents: nil)
             let handle = try FileHandle(forWritingTo: fileURL)
@@ -36,6 +35,7 @@ public struct ProcessCommandRunner: CommandRunner {
             process.standardOutput = outputPipe
             outputCollector.attach(to: outputPipe.fileHandleForReading)
         }
+        errorCollector.attach(to: errorPipe.fileHandleForReading)
 
         return try await withCheckedThrowingContinuation { continuation in
             process.terminationHandler = { finished in
@@ -50,6 +50,9 @@ public struct ProcessCommandRunner: CommandRunner {
             do {
                 try process.run()
             } catch {
+                outputCollector.cancel()
+                errorCollector.cancel()
+                try? inputPipe.fileHandleForWriting.close()
                 continuation.resume(throwing: CommandError.launchFailed(executable: invocation.executable.path, reason: "\(error)"))
                 return
             }
@@ -86,31 +89,52 @@ private final class OutputCollector: @unchecked Sendable {
     private let lock = NSLock()
     private let reachedEndOfOutput = DispatchSemaphore(value: 0)
     private var collected = Data()
+    private var handle: FileHandle?
     private var isAttached = false
+    private var isCancelled = false
 
     func attach(to handle: FileHandle) {
-        isAttached = true
+        lock.withLock {
+            self.handle = handle
+            isAttached = true
+        }
         handle.readabilityHandler = { [self] readable in
-            let chunk = readable.availableData
-            if chunk.isEmpty {
-                readable.readabilityHandler = nil
-                reachedEndOfOutput.signal()
-            } else {
-                lock.withLock { collected.append(chunk) }
+            lock.withLock {
+                guard !isCancelled else { return }
+                let chunk = readable.availableData
+                if chunk.isEmpty {
+                    readable.readabilityHandler = nil
+                    self.handle = nil
+                    reachedEndOfOutput.signal()
+                } else {
+                    collected.append(chunk)
+                }
             }
         }
     }
 
     func finish(waiting grace: DispatchTimeInterval) -> Data {
-        guard isAttached else { return Data() }
-        _ = reachedEndOfOutput.wait(timeout: .now() + grace)
+        guard lock.withLock({ isAttached }) else { return Data() }
+        if reachedEndOfOutput.wait(timeout: .now() + grace) == .timedOut {
+            cancel()
+        }
         return lock.withLock { collected }
+    }
+
+    func cancel() {
+        lock.withLock {
+            guard !isCancelled else { return }
+            isCancelled = true
+            guard let handle else { return }
+            handle.readabilityHandler = nil
+            try? handle.close()
+            self.handle = nil
+        }
     }
 }
 
 private final class ProcessRunningCommand: RunningCommand, @unchecked Sendable {
     private static let pollInterval: Duration = .milliseconds(25)
-    private static let terminateToKillDelay: Duration = .seconds(5)
 
     private let process: Process
 
@@ -126,11 +150,6 @@ private final class ProcessRunningCommand: RunningCommand, @unchecked Sendable {
     func terminate() {
         guard process.isRunning else { return }
         process.terminate()
-        Task { [self] in
-            if await exitCode(within: Self.terminateToKillDelay) == nil {
-                kill(process.processIdentifier, SIGKILL)
-            }
-        }
     }
 
     func exitCode(within timeout: Duration) async -> Int32? {
