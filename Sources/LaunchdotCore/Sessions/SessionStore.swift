@@ -59,6 +59,16 @@ public final class SessionStore {
         }
     }
 
+    public func reloadAll(in project: Project) async {
+        let targets = SessionGrouping.reloadableSessions(of: project, in: sessions)
+        let tasks = targets.map { session in
+            Task { try? await self.reload(session) }
+        }
+        for task in tasks {
+            await task.value
+        }
+    }
+
     public func stop(_ session: RunSession) async {
         session.markStopRequested()
         await session.handle.stop()
