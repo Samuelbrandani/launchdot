@@ -30,9 +30,9 @@ public final class AppModel {
     @ObservationIgnored public var onDragChanged: () -> Void = {}
     @ObservationIgnored public var onDragEnded: () -> Void = {}
     @ObservationIgnored var isDragging = false
-    @ObservationIgnored private let makeProvider: @MainActor () async -> any Provider
+    @ObservationIgnored private let resolveProvider: @MainActor (Project) async throws -> any Provider
 
-    public init(
+    public convenience init(
         sessions: SessionStore,
         preferences: PreferencesStore,
         projects: [RunProjectOption] = [],
@@ -41,11 +41,31 @@ public final class AppModel {
         processes: ProcessMonitor? = nil,
         devicePanel: DevicesPanelModel? = nil
     ) {
+        self.init(
+            sessions: sessions,
+            preferences: preferences,
+            projects: projects,
+            devices: devices,
+            resolveProvider: { _ in await makeProvider() },
+            processes: processes,
+            devicePanel: devicePanel
+        )
+    }
+
+    public init(
+        sessions: SessionStore,
+        preferences: PreferencesStore,
+        projects: [RunProjectOption] = [],
+        devices: [Device] = [],
+        resolveProvider: @escaping @MainActor (Project) async throws -> any Provider,
+        processes: ProcessMonitor? = nil,
+        devicePanel: DevicesPanelModel? = nil
+    ) {
         self.sessions = sessions
         self.preferences = preferences
         self.projects = projects
         self.devices = devices
-        self.makeProvider = makeProvider
+        self.resolveProvider = resolveProvider
         placement = preferences.value(for: DisplayPreferences.placement)
         knownDisplayNames = preferences.value(for: DisplayPreferences.displayNames)
         let monitor = processes ?? ProcessMonitor(scanner: ProcessScanner(), interval: .seconds(3))
@@ -188,8 +208,8 @@ public final class AppModel {
     }
 
     private func start(_ choice: RunChoice) async {
-        let provider = await makeProvider()
         do {
+            let provider = try await resolveProvider(choice.project)
             let session = try await sessions.start(
                 project: choice.project,
                 target: choice.target,
