@@ -77,6 +77,7 @@ jobs:
         env:
           LAUNCHDOT_IDLE_REPORT: ${{ github.workspace }}/build/idle-soak/idle-soak-report.json
           LAUNCHDOT_PERF_REPORT: ${{ github.workspace }}/build/perf/idle-verdicts.json
+          LAUNCHDOT_PERF_RUNNER_FACTOR: "3"
         run: swift test -c release -Xswiftc -enable-testing --filter IdleSoakReportTests
       - name: Upload performance results
         if: always()

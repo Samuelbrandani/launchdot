@@ -16,6 +16,19 @@ enum PerfMetricID: String, Codable, CaseIterable {
     case idleCpuMillisecondsPerMinute
     case idleWakeupsPerMinute
     case idleBackgroundIntervals
+
+    var scalesWithRunner: Bool {
+        switch self {
+        case .logIngestionLinesPerSecond, .logIngestionEndToEndLinesPerSecond, .machineParseEventsPerSecond,
+             .ringBufferAppendsPerSecond, .ringBufferSnapshotMicroseconds, .processScanMilliseconds,
+             .projectScanMilliseconds, .signpostOverheadMicroseconds, .reloadRequestMilliseconds,
+             .launchToDotVisibleMilliseconds:
+            return true
+        case .idleFootprintMegabytes, .idleResidentGrowthKilobytes, .idleCpuMillisecondsPerMinute,
+             .idleWakeupsPerMinute, .idleBackgroundIntervals:
+            return false
+        }
+    }
 }
 
 enum PerfDirection: String, Codable {
@@ -65,7 +78,7 @@ struct PerfBudgets: Decodable {
 
     func verdict(_ id: PerfMetricID, measured: Double, runnerFactor: Double = 1) throws -> PerfVerdict {
         let found = try budget(for: id)
-        let factor = max(runnerFactor, 1)
+        let factor = id.scalesWithRunner ? max(runnerFactor, 1) : 1
         let limit: Double
         let passed: Bool
         switch found.direction {

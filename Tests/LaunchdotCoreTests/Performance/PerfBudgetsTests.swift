@@ -41,6 +41,16 @@ final class PerfBudgetsTests: XCTestCase {
         XCTAssertFalse(try budgets.verdict(.processScanMilliseconds, measured: 230).passed)
     }
 
+    func testRunnerFactorLeavesResourceMetricsStrict() throws {
+        let resource = PerfBudgets(
+            tolerance: 0.2,
+            metrics: [PerfBudget(id: .idleFootprintMegabytes, direction: .lowerIsBetter, value: 60, unit: "MB")]
+        )
+        let verdict = try resource.verdict(.idleFootprintMegabytes, measured: 80, runnerFactor: 3)
+        XCTAssertFalse(verdict.passed)
+        XCTAssertEqual(verdict.limit, 72, accuracy: 0.0001)
+    }
+
     func testRunnerFactorIgnoresMissingInvalidAndShrinkingValues() {
         XCTAssertEqual(PerfBudgets.runnerFactor(environment: [:]), 1)
         XCTAssertEqual(PerfBudgets.runnerFactor(environment: [PerfBudgets.runnerFactorKey: "fast"]), 1)

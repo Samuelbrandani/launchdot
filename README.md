@@ -71,7 +71,7 @@ Tools: `list_projects`, `list_devices`, `list_sessions`, `run`, `hot_reload`, `h
 
 ## Performance
 
-Budgets live in [`Tools/perf-budgets.json`](Tools/perf-budgets.json) and are enforced with a 20% tolerance. Shared CI runners are slower than a developer Mac, so the CI performance job sets `LAUNCHDOT_PERF_RUNNER_FACTOR=2`, which widens the speed limits by that factor; local release runs stay strict.
+Budgets live in [`Tools/perf-budgets.json`](Tools/perf-budgets.json) and are enforced with a 20% tolerance. Shared CI runners are slower than a developer Mac, so the CI performance job sets `LAUNCHDOT_PERF_RUNNER_FACTOR` (2 for the benchmarks, 3 for the cold launch measured in the idle soak). It widens only speed and throughput limits; memory, wakeup and background-work budgets stay strict, and local release runs ignore it.
 
 ```bash
 swift test -c release -Xswiftc -enable-testing --filter PerformanceTests
