@@ -27,7 +27,6 @@ final class ChromeMotionTests: XCTestCase {
     func testChromeScalesFromTheEdge() {
         XCTAssertEqual(ChromeTransition.kind(for: .rest, reduceMotion: false), .scaleAndFade(ChromeScale.rest))
         XCTAssertEqual(ChromeTransition.kind(for: .pill, reduceMotion: false), .scaleAndFade(ChromeScale.pill))
-        XCTAssertEqual(ChromeTransition.hiddenPanelScale(reduceMotion: false), ChromeScale.panel)
         XCTAssertEqual(ChromeTransition.rowKind(reduceMotion: false), .scaleAndFade(ChromeScale.row))
     }
 
@@ -36,6 +35,5 @@ final class ChromeMotionTests: XCTestCase {
             XCTAssertEqual(ChromeTransition.kind(for: presentation, reduceMotion: true), .fade)
         }
         XCTAssertEqual(ChromeTransition.rowKind(reduceMotion: true), .fade)
-        XCTAssertEqual(ChromeTransition.hiddenPanelScale(reduceMotion: true), 1)
     }
 }

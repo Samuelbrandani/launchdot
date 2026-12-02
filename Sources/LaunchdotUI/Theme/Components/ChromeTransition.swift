@@ -25,10 +25,6 @@ public enum ChromeTransition {
     public static func rowKind(reduceMotion: Bool) -> ChromeTransitionKind {
         reduceMotion ? .fade : .scaleAndFade(ChromeScale.row)
     }
-
-    public static func hiddenPanelScale(reduceMotion: Bool) -> CGFloat {
-        reduceMotion ? 1 : ChromeScale.panel
-    }
 }
 
 extension AnyTransition {
