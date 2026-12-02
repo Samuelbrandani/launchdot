@@ -6,8 +6,6 @@ public protocol ProcessBackedHandle: AnyObject, Sendable {
 
 extension FlutterRunHandle: ProcessBackedHandle {}
 
-extension CommandRunHandle: ProcessBackedHandle {}
-
 extension RunSession {
     var processIdentifier: Int32? {
         (handle as? any ProcessBackedHandle)?.processIdentifier
