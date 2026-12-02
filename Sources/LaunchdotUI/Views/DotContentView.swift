@@ -45,10 +45,10 @@ struct DotContentView: View {
     @ViewBuilder
     private var panel: some View {
         if model.isPanelMounted || isPanelVisible {
-            PanelView(model: model)
+            PanelView(model: model, isOpen: isPanelVisible)
                 .frame(width: DotLayout.panelSize.width, height: DotLayout.panelSize.height)
-                .scaleEffect(isPanelVisible ? 1 : ChromeTransition.hiddenPanelScale(reduceMotion: model.reduceMotion), anchor: anchor)
                 .opacity(isPanelVisible ? 1 : 0)
+                .animation(PanelReveal.surfaceOpacityAnimation(isOpen: isPanelVisible, reduceMotion: model.reduceMotion), value: isPanelVisible)
                 .padding(DotLayout.insets(for: .panel).edgeInsets(edge: model.edge))
                 .allowsHitTesting(isPanelVisible)
                 .accessibilityHidden(!isPanelVisible)

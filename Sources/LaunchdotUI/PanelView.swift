@@ -21,13 +21,20 @@ public enum PanelSection: CaseIterable, Sendable {
 
 public struct PanelView: View {
     let model: AppModel
+    private let isRequestedOpen: Bool
+    @State private var hasAppeared = false
 
-    public init(model: AppModel) {
+    public init(model: AppModel, isOpen: Bool = true) {
         self.model = model
+        isRequestedOpen = isOpen
     }
 
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
+    private var isOpen: Bool {
+        isRequestedOpen && hasAppeared
+    }
+
+    private var shape: PanelRevealShape {
+        PanelRevealShape(progress: PanelReveal.progress(isOpen: isOpen, reduceMotion: model.reduceMotion), edge: model.edge)
     }
 
     private var selectedProjectName: String? {
@@ -39,19 +46,27 @@ public struct PanelView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: ChromeMetrics.panelSpacing) {
                     header
-                    ForEach(PanelSection.allCases, id: \.self) { section in
+                        .panelSectionReveal(index: 0, isOpen: isOpen, reduceMotion: model.reduceMotion)
+                    ForEach(Array(PanelSection.allCases.enumerated()), id: \.element) { index, section in
                         sectionView(section)
+                            .panelSectionReveal(index: index + 1, isOpen: isOpen, reduceMotion: model.reduceMotion)
                     }
                 }
                 .padding(ChromeMetrics.panelPadding)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             footer
+                .panelSectionReveal(index: PanelSection.allCases.count + 1, isOpen: isOpen, reduceMotion: model.reduceMotion)
         }
         .font(Typography.font(.body))
         .foregroundStyle(Palette.moonlight.color)
         .chromeSurface(shape, opacity: SurfaceOpacity.panel, shadow: .panel)
         .preferredColorScheme(.dark)
+        .onAppear {
+            withAnimation(MotionPolicy.treatment(for: .panelOpen, reduceMotion: model.reduceMotion).animation) {
+                hasAppeared = true
+            }
+        }
     }
 
     private var header: some View {

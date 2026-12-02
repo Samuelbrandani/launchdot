@@ -82,7 +82,7 @@ public enum MotionSpring: CaseIterable, Sendable {
         switch self {
         case .expand: return SpringToken(duration: 0.06, bounce: 0)
         case .collapse: return SpringToken(duration: 0.1, bounce: 0)
-        case .panelOpen: return SpringToken(duration: 0.26, bounce: 0.14)
+        case .panelOpen: return SpringToken(duration: 0.38, bounce: 0.12)
         case .panelClose: return SpringToken(duration: 0.16, bounce: 0)
         case .row: return SpringToken(duration: 0.24, bounce: 0.1)
         }
