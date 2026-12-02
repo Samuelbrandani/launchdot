@@ -6,13 +6,12 @@ import OSLog
 @MainActor
 final class ControlBootstrap {
     private static let deviceSettleDelay: Duration = .milliseconds(1_500)
-    private static let quitStopTimeout: DispatchTimeInterval = .seconds(2)
     private static let logger = Logger(subsystem: ControlPaths.appBundleIdentifier, category: "control")
 
     private let model: AppModel
     private let projects: @MainActor @Sendable () async -> [DetectedProject]
     private let deviceCatalog: DeviceCatalog
-    private let environmentStore: EnvironmentStore
+    private let providers: ProviderRouter
     private let controlInterest = InterestRefCount<FlutterSDK>()
     private var lifecycle: ControlServerLifecycle?
 
@@ -20,12 +19,12 @@ final class ControlBootstrap {
         model: AppModel,
         projects: @escaping @MainActor @Sendable () async -> [DetectedProject],
         deviceCatalog: DeviceCatalog,
-        environmentStore: EnvironmentStore
+        providers: ProviderRouter
     ) {
         self.model = model
         self.projects = projects
         self.deviceCatalog = deviceCatalog
-        self.environmentStore = environmentStore
+        self.providers = providers
     }
 
     func start() {
@@ -43,19 +42,20 @@ final class ControlBootstrap {
         lifecycle.start()
     }
 
-    func stop() {
-        lifecycle?.stopAndWait(timeout: Self.quitStopTimeout)
+    func stop() async {
+        let stopping = lifecycle?.stop()
         lifecycle = nil
+        await stopping?.value
     }
 
     private func makeSources() -> ControlSources {
         let preferences = model.preferences
         let projects = projects
-        let environmentStore = environmentStore
+        let providers = providers
         return ControlSources(
             projects: { await projects() },
             devices: { [weak self] in await self?.availableDevices() ?? [] },
-            provider: { project in await Self.provider(for: project, environmentStore: environmentStore) },
+            provider: { project in try await providers.provider(for: project) },
             lastSelection: { project in preferences.value(for: CorePreferences.lastSelection)[project.id] },
             rememberSelection: { project, target, device in
                 var selections = preferences.value(for: CorePreferences.lastSelection)
@@ -73,19 +73,6 @@ final class ControlBootstrap {
 
     private func actionRunner() -> DeviceActionRunner {
         model.devicePanel.toolbox.actionRunner(outputDirectory: model.devicePanel.outputDirectory)
-    }
-
-    private nonisolated static func provider(for project: Project, environmentStore: EnvironmentStore) async -> (any Provider)? {
-        let environment = await environmentStore.current()
-        switch project.provider {
-        case .flutter:
-            return FlutterProvider(environment: environment)
-        case .command:
-            let config = try? ConfigLoader.load(at: project.root)
-            let blocks = config?.blocks ?? []
-            let block = blocks.first { $0.name == project.name } ?? blocks.first
-            return CommandProvider.provider(forRoot: project.root, block: block, environment: environment)
-        }
     }
 
     private func availableDevices() async -> [Device] {
