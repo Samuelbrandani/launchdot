@@ -92,6 +92,24 @@ final class DeviceInventoryTests: XCTestCase {
         ])
     }
 
+    func testBootingEmulatorIsNotListedAgainAsAStoppedAvd() async {
+        let runner = ScriptedCommandRunner { invocation in
+            switch invocation.commandLine {
+            case "xcrun simctl list -j devices available": return .success(#"{"devices":{}}"#)
+            case "adb devices -l": return .success("List of devices attached\nemulator-5554          offline transport_id:1\n\n")
+            case "avdmanager list avd": return .success("Available Android Virtual Devices:\n    Name: Pixel_8_API_34\n  Device: pixel_8 (Google)\n---------\n")
+            case "adb -s emulator-5554 emu avd name": return .success("Pixel_8_API_34\r\nOK\r\n")
+            default: return .failure(1, "unexpected \(invocation.commandLine)")
+            }
+        }
+        let toolbox = DeviceToolbox(environment: [:], runner: runner, locator: .fake)
+        let snapshot = await DeviceSnapshot.load(from: toolbox)
+        XCTAssertEqual(snapshot.runningAvdNames, ["emulator-5554": "Pixel_8_API_34"])
+        let merged = DeviceInventory.merge(flutterDevices: [], snapshot: snapshot)
+        XCTAssertEqual(merged.map(\.id), ["emulator-5554"])
+        XCTAssertEqual(merged.map(\.state), [.offline])
+    }
+
     func testSnapshotLoadToleratesMissingTools() async {
         let locator = ToolLocator(environment: [:], isExecutable: { _ in false }, listDirectory: { _ in [] })
         let toolbox = DeviceToolbox(environment: [:], runner: ScriptedCommandRunner(), locator: locator)

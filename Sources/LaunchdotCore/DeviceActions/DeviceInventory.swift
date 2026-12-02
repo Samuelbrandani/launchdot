@@ -21,7 +21,7 @@ public struct DeviceSnapshot: Equatable, Sendable {
         async let avds = (try? await toolbox.avd.avds()) ?? []
         let (loadedSimulators, loadedAdbDevices, loadedAvds) = await (simulators, adbDevices, avds)
         var runningAvdNames: [String: String] = [:]
-        for device in loadedAdbDevices where device.isEmulator && device.state == .device {
+        for device in loadedAdbDevices where device.isEmulator {
             if let name = try? await toolbox.adb.avdName(serial: device.serial) {
                 runningAvdNames[device.serial] = name
             }
