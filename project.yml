@@ -53,7 +53,12 @@ targets:
           mkdir -p "$CODESIGNING_FOLDER_PATH/Contents/Helpers"
           cp "$CLI_BIN_PATH/launchdot" "$CODESIGNING_FOLDER_PATH/Contents/Helpers/launchdot"
           if [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
-            codesign --force --options runtime --sign "$EXPANDED_CODE_SIGN_IDENTITY" "$CODESIGNING_FOLDER_PATH/Contents/Helpers/launchdot"
+            TIMESTAMP_FLAG="--timestamp=none"
+            case "${EXPANDED_CODE_SIGN_IDENTITY_NAME:-$EXPANDED_CODE_SIGN_IDENTITY}" in
+              "-"|"Apple Development"*|"Mac Developer"*) ;;
+              *) TIMESTAMP_FLAG="--timestamp" ;;
+            esac
+            codesign --force --options runtime "$TIMESTAMP_FLAG" --sign "$EXPANDED_CODE_SIGN_IDENTITY" "$CODESIGNING_FOLDER_PATH/Contents/Helpers/launchdot"
           fi
 schemes:
   Launchdot:

@@ -12,6 +12,7 @@ final class ControlBootstrap {
     private let projects: @MainActor @Sendable () async -> [DetectedProject]
     private let deviceCatalog: DeviceCatalog
     private let environmentStore: EnvironmentStore
+    private let controlInterest = InterestRefCount<FlutterSDK>()
     private var server: ControlServer?
 
     init(
@@ -42,6 +43,7 @@ final class ControlBootstrap {
     func stop() {
         guard let server else { return }
         self.server = nil
+        Darwin.unlink(ControlPaths.socketURL().path)
         Task { await server.stop() }
     }
 
@@ -93,12 +95,17 @@ final class ControlBootstrap {
             return mergedDevices()
         }
         let sdk = FlutterSDK(project: anchor, home: FileManager.default.homeDirectoryForCurrentUser)
-        deviceCatalog.setInterest(.controlRequest, active: true, sdk: sdk)
+        if controlInterest.acquire(sdk) {
+            deviceCatalog.setInterest(.controlRequest, active: true, sdk: sdk)
+        }
+        defer {
+            if controlInterest.release(sdk) {
+                deviceCatalog.setInterest(.controlRequest, active: false, sdk: sdk)
+            }
+        }
         await deviceCatalog.refreshEmulators(sdk: sdk)
         try? await Task.sleep(for: Self.deviceSettleDelay)
-        let devices = mergedDevices()
-        deviceCatalog.setInterest(.controlRequest, active: false, sdk: sdk)
-        return devices
+        return mergedDevices()
     }
 
     private func mergedDevices() -> [Device] {
