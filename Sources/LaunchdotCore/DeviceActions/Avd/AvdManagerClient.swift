@@ -8,7 +8,8 @@ public struct AvdManagerClient: Sendable {
     let environment: [String: String]
     let invoker: ToolInvoker
 
-    public init(environment: [String: String], runner: (any CommandRunner)? = nil, locator: ToolLocator? = nil) {
+    public init(environment: [String: String], runner: (any CommandRunner)? = nil, locator: ToolLocator? = nil, javaHome: JavaHomeResolver = JavaHomeResolver()) {
+        let environment = javaHome.environment(for: environment)
         self.environment = environment
         invoker = ToolInvoker(
             runner: runner ?? ProcessCommandRunner(environment: environment),
