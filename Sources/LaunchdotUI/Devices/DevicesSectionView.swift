@@ -100,7 +100,7 @@ public struct DevicesSectionView: View {
             presenting: pendingConfirmation
         ) { pending in
             Button(pending.confirmation.confirmLabel, role: pending.confirmation.isDestructive ? .destructive : nil) {
-                run(pending.action, on: pending.device, panel: panel)
+                launchOrConfirm(pending.action, on: pending.device, panel: panel)
             }
         } message: { pending in
             Text(pending.confirmation.message)
@@ -194,17 +194,23 @@ public struct DevicesSectionView: View {
     private func request(_ action: DeviceAction, on device: Device, panel: DevicesPanelModel) {
         if let confirmation = panel.confirmation(for: action, on: device) {
             pendingConfirmation = PendingConfirmation(action: action, device: device, confirmation: confirmation)
-        } else if panel.launchesAndroidEmulator(action, on: device) {
-            let processes = model.processes
-            Task {
-                if await processes.shouldConfirmEmulatorLaunch() {
-                    pendingEmulatorLaunch = PendingEmulatorLaunch(action: action, device: device)
-                } else {
-                    run(action, on: device, panel: panel)
-                }
-            }
         } else {
+            launchOrConfirm(action, on: device, panel: panel)
+        }
+    }
+
+    private func launchOrConfirm(_ action: DeviceAction, on device: Device, panel: DevicesPanelModel) {
+        guard panel.launchesAndroidEmulator(action, on: device) else {
             run(action, on: device, panel: panel)
+            return
+        }
+        let processes = model.processes
+        Task {
+            if await processes.shouldConfirmEmulatorLaunch() {
+                pendingEmulatorLaunch = PendingEmulatorLaunch(action: action, device: device)
+            } else {
+                run(action, on: device, panel: panel)
+            }
         }
     }
 

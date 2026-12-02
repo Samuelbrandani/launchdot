@@ -156,6 +156,8 @@ final class DevicesPanelModelTests: XCTestCase {
         XCTAssertTrue(harness.model.launchesAndroidEmulator(.boot, on: stoppedEmulator))
         XCTAssertTrue(harness.model.launchesAndroidEmulator(.coldBoot, on: stoppedEmulator))
         XCTAssertFalse(harness.model.launchesAndroidEmulator(.coldBoot, on: runningEmulator))
+        XCTAssertTrue(harness.model.launchesAndroidEmulator(.wipe, on: stoppedEmulator))
+        XCTAssertFalse(harness.model.launchesAndroidEmulator(.wipe, on: runningEmulator))
         XCTAssertFalse(harness.model.launchesAndroidEmulator(.screenshot, on: stoppedEmulator))
         XCTAssertFalse(harness.model.launchesAndroidEmulator(.boot, on: simulator))
     }

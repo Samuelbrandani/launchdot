@@ -99,7 +99,7 @@ public final class DevicesPanelModel {
     }
 
     public func launchesAndroidEmulator(_ action: DeviceAction, on device: Device) -> Bool {
-        guard action == .boot || action == .coldBoot else { return false }
+        guard action == .boot || action == .coldBoot || action == .wipe else { return false }
         return device.platform == .android && device.kind == .emulator && device.state != .booted
     }
 
