@@ -1,5 +1,7 @@
 import AppKit
+import LaunchdotCore
 import Observation
+import QuartzCore
 
 @MainActor
 public final class DotPanelController {
@@ -34,6 +36,9 @@ public final class DotPanelController {
     }
 
     public func show() {
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { LaunchTrace.finish() }
+        defer { CATransaction.commit() }
         guard !hasShown else {
             panel.orderFrontRegardless()
             return
@@ -118,6 +123,14 @@ public final class DotPanelController {
         let new = model.presentation
         guard new != appliedPresentation else { return }
         let old = appliedPresentation
+        let hoverTrace = old == .rest && new == .pill ? Signposts.begin(.hoverToPill) : nil
+        CATransaction.begin()
+        CATransaction.setCompletionBlock {
+            if let hoverTrace {
+                Signposts.end(hoverTrace)
+            }
+        }
+        defer { CATransaction.commit() }
         appliedPresentation = new
         shrinkTask?.cancel()
         panel.acceptsKey = new == .panel
