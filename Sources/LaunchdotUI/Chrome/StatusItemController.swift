@@ -98,7 +98,7 @@ public final class StatusItemController: NSObject, NSMenuDelegate {
 
     public func menuNeedsUpdate(_ menu: NSMenu) {
         runLastItem.isEnabled = commands.canRunLast
-        reloadItem.isEnabled = commands.activeSession != nil
+        reloadItem.isEnabled = commands.canReloadActive
         toggleDotItem.title = commands.chrome.visibility.showDot ? "Hide Dot" : "Show Dot"
         toggleDotItem.isEnabled = commands.chrome.visibility.canToggleDot
         for item in menu.items where item.action == #selector(openPanel) || item.action == #selector(openSettings) {

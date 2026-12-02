@@ -22,7 +22,11 @@ public final class AppCommands {
     }
 
     public var canRunLast: Bool {
-        runLastHandler != nil
+        runLastHandler != nil && (model.lastRun != nil || model.resolvedChoice != nil)
+    }
+
+    public var canReloadActive: Bool {
+        activeSession?.status.canReload == true
     }
 
     public func perform(_ action: ShortcutAction) {
@@ -39,19 +43,19 @@ public final class AppCommands {
     }
 
     public func reloadActive() {
-        guard activeSession != nil else { return }
+        guard canReloadActive else { return }
         let model = model
         Task { await model.reloadActive() }
     }
 
     public func restartActive() {
-        guard activeSession != nil else { return }
+        guard canReloadActive else { return }
         let model = model
         Task { await model.restartActive() }
     }
 
     public func runLast() {
-        guard let handler = runLastHandler else { return }
+        guard canRunLast, let handler = runLastHandler else { return }
         Task { await handler() }
     }
 
