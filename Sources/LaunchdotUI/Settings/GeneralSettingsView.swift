@@ -64,7 +64,13 @@ final class GeneralSettingsModel: ObservableObject {
     }
 }
 
+private enum ShellVariable: String {
+    case path = "PATH"
+}
+
 struct GeneralSettingsView: View {
+    private let environment: EnvironmentStore
+    @State private var searchPath: String?
     @StateObject private var model: GeneralSettingsModel
     @StateObject private var terminal: PreferenceField<TerminalApp>
     @StateObject private var memoryWarning: PreferenceField<Double>
@@ -72,6 +78,7 @@ struct GeneralSettingsView: View {
 
     init(dependencies: SettingsDependencies) {
         let preferences = dependencies.model.preferences
+        environment = dependencies.environment
         _model = StateObject(wrappedValue: GeneralSettingsModel(
             preferences: preferences,
             onScanConfigurationChanged: dependencies.scanConfigurationChanged
@@ -144,7 +151,14 @@ struct GeneralSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+
+            if let searchPath {
+                CLIInstallSection(installer: .standard(), searchPath: searchPath)
+            }
         }
         .formStyle(.grouped)
+        .task {
+            searchPath = await environment.current()[ShellVariable.path.rawValue] ?? ""
+        }
     }
 }
