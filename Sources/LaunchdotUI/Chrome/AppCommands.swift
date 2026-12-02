@@ -22,7 +22,7 @@ public final class AppCommands {
     }
 
     public var canRunLast: Bool {
-        runLastHandler != nil && (model.lastRun != nil || model.resolvedChoice != nil)
+        runLastHandler != nil && model.canRunLast
     }
 
     public var canReloadActive: Bool {
