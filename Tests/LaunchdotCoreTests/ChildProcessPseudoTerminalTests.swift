@@ -63,11 +63,76 @@ final class ChildProcessPseudoTerminalTests: XCTestCase {
         let output = LockedValue(Data())
         let child = terminalShell("sleep 60 & echo grandchild=$!; wait")
         try child.start(onOutput: { data in output.mutate { $0.append(data) } }, onExit: { _ in })
-        try await eventually { text(output).contains("grandchild=") && output.value.last == 0x0A }
-        let digits = text(output).drop { !$0.isNumber }.prefix { $0.isNumber }
-        let grandchild = try XCTUnwrap(Int32(digits))
+        let grandchild = try await grandchildIdentifier(in: output)
         await child.terminate(grace: .zero)
         try await eventually { kill(grandchild, 0) == -1 }
+    }
+
+    private func grandchildIdentifier(in output: LockedValue<Data>) async throws -> Int32 {
+        try await eventually { text(output).contains("grandchild=") && output.value.last == 0x0A }
+        let digits = text(output).drop { !$0.isNumber }.prefix { $0.isNumber }
+        return try XCTUnwrap(Int32(digits))
+    }
+
+    private func isOpen(_ descriptor: Int32) -> Bool {
+        fcntl(descriptor, F_GETFD) != -1
+    }
+
+    func testTerminateStopsBackgroundChildrenAfterTheLeaderExited() async throws {
+        let output = LockedValue(Data())
+        let exited = LockedValue(false)
+        let child = terminalShell("sleep 60 & echo grandchild=$!")
+        try child.start(
+            onOutput: { data in output.mutate { $0.append(data) } },
+            onExit: { _ in exited.mutate { $0 = true } }
+        )
+        let grandchild = try await grandchildIdentifier(in: output)
+        try await eventually { exited.value }
+        XCTAssertEqual(kill(grandchild, 0), 0)
+        await child.terminate(grace: .zero)
+        XCTAssertEqual(kill(grandchild, 0), -1)
+    }
+
+    func testTerminateKillsBackgroundChildrenThatIgnoreTerm() async throws {
+        let output = LockedValue(Data())
+        let exited = LockedValue(false)
+        let child = terminalShell("(trap '' TERM; while :; do sleep 1; done) & echo grandchild=$!")
+        try child.start(
+            onOutput: { data in output.mutate { $0.append(data) } },
+            onExit: { _ in exited.mutate { $0 = true } }
+        )
+        let grandchild = try await grandchildIdentifier(in: output)
+        try await eventually { exited.value }
+        await child.terminate(grace: .zero)
+        XCTAssertEqual(kill(grandchild, 0), -1)
+    }
+
+    func testMasterIsClosedWhenOutputEndsAfterTheTerminalWasReleased() async throws {
+        let ended = LockedValue(false)
+        var terminal: PseudoTerminal? = try PseudoTerminal()
+        let master = try XCTUnwrap(terminal?.masterDescriptor)
+        terminal?.beginReading(onOutput: { _ in }, onEnd: { ended.mutate { $0 = true } })
+        weak let released = terminal
+        let slave = try XCTUnwrap(terminal?.slaveDescriptor)
+        let holder = dup(slave)
+        terminal?.closeSlave()
+        terminal = nil
+        XCTAssertNotNil(released)
+        close(holder)
+        try await eventually { ended.value }
+        XCTAssertFalse(isOpen(master))
+        try await eventually { released == nil }
+    }
+
+    func testReleasingAnUnusedTerminalClosesBothDescriptors() throws {
+        var terminal: PseudoTerminal? = try PseudoTerminal()
+        let master = try XCTUnwrap(terminal?.masterDescriptor)
+        let slave = try XCTUnwrap(terminal?.slaveDescriptor)
+        XCTAssertTrue(isOpen(master))
+        XCTAssertTrue(isOpen(slave))
+        terminal = nil
+        XCTAssertFalse(isOpen(master))
+        XCTAssertFalse(isOpen(slave))
     }
 
     func testTerminateIsNotBlockedByAStalledWrite() async throws {

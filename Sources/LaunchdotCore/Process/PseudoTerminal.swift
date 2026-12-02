@@ -40,6 +40,19 @@ final class PseudoTerminal: @unchecked Sendable {
         }
     }
 
+    deinit {
+        if slaveIsOpen {
+            close(slave)
+        }
+        if masterIsOpen {
+            close(master)
+        }
+    }
+
+    var masterDescriptor: Int32 { master }
+
+    var slaveDescriptor: Int32 { slave }
+
     var slaveHandle: FileHandle {
         FileHandle(fileDescriptor: slave, closeOnDealloc: false)
     }
@@ -70,9 +83,9 @@ final class PseudoTerminal: @unchecked Sendable {
             }
             source.cancel()
         }
-        source.setCancelHandler { [weak self] in
+        source.setCancelHandler {
             buffer.deallocate()
-            self?.closeMaster()
+            self.closeMaster()
             onEnd()
         }
         lock.withLock { self.source = source }

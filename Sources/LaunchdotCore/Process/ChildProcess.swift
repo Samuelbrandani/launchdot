@@ -8,10 +8,11 @@ public final class ChildProcess: @unchecked Sendable {
     private static let eofWaitAfterExit: DispatchTimeInterval = .seconds(1)
     private static let termToKillDelay: Duration = .seconds(5)
     private static let exitPollInterval: Duration = .milliseconds(25)
+    private static let killWait: Duration = .seconds(1)
 
     private let process = Process()
-    private let inputPipe = Pipe()
-    private let outputPipe = Pipe()
+    private let inputPipe: Pipe?
+    private let outputPipe: Pipe?
     private let writeLock = NSLock()
     private let stateLock = NSLock()
     private let usePseudoTerminal: Bool
@@ -31,10 +32,17 @@ public final class ChildProcess: @unchecked Sendable {
         process.arguments = arguments
         process.currentDirectoryURL = workingDirectory
         process.environment = environment
-        if !usePseudoTerminal {
-            process.standardInput = inputPipe
-            process.standardOutput = outputPipe
-            process.standardError = outputPipe
+        if usePseudoTerminal {
+            inputPipe = nil
+            outputPipe = nil
+        } else {
+            let input = Pipe()
+            let output = Pipe()
+            inputPipe = input
+            outputPipe = output
+            process.standardInput = input
+            process.standardOutput = output
+            process.standardError = output
         }
     }
 
@@ -54,7 +62,7 @@ public final class ChildProcess: @unchecked Sendable {
             process.standardOutput = slave
             process.standardError = slave
             pseudoTerminal.beginReading(onOutput: onOutput, onEnd: { reachedEndOfOutput.signal() })
-        } else {
+        } else if let outputPipe {
             outputPipe.fileHandleForReading.readabilityHandler = { handle in
                 let data = handle.availableData
                 if data.isEmpty {
@@ -90,7 +98,7 @@ public final class ChildProcess: @unchecked Sendable {
         if usePseudoTerminal {
             guard let terminal = stateLock.withLock({ terminal }) else { throw ChildProcessError.notStarted }
             try terminal.write(data)
-        } else {
+        } else if let inputPipe {
             try writeLock.withLock {
                 try inputPipe.fileHandleForWriting.write(contentsOf: data)
             }
@@ -98,19 +106,17 @@ public final class ChildProcess: @unchecked Sendable {
     }
 
     public func terminate(grace: Duration) async {
+        await stopLeader(grace: grace)
+        await reapProcessGroup()
+    }
+
+    private func stopLeader(grace: Duration) async {
         guard process.isRunning else { return }
-        if await waitForExit(upTo: grace) {
-            reapProcessGroup()
-            return
-        }
+        if await waitForExit(upTo: grace) { return }
         send(SIGTERM)
-        if await waitForExit(upTo: Self.termToKillDelay) {
-            reapProcessGroup()
-            return
-        }
+        if await waitForExit(upTo: Self.termToKillDelay) { return }
         send(SIGKILL)
-        _ = await waitForExit(upTo: .seconds(1))
-        reapProcessGroup()
+        _ = await waitForExit(upTo: Self.killWait)
     }
 
     private var leadsOwnGroup: Bool {
@@ -127,9 +133,22 @@ public final class ChildProcess: @unchecked Sendable {
         }
     }
 
-    private func reapProcessGroup() {
-        guard leadsOwnGroup else { return }
-        killpg(process.processIdentifier, SIGTERM)
+    private func reapProcessGroup() async {
+        guard leadsOwnGroup, process.processIdentifier > 0 else { return }
+        let group = process.processIdentifier
+        guard killpg(group, SIGTERM) == 0 else { return }
+        if await waitForGroupToEmpty(group, upTo: Self.termToKillDelay) { return }
+        killpg(group, SIGKILL)
+        _ = await waitForGroupToEmpty(group, upTo: Self.killWait)
+    }
+
+    private func waitForGroupToEmpty(_ group: Int32, upTo timeout: Duration) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while killpg(group, 0) == 0 {
+            if ContinuousClock.now >= deadline { return false }
+            try? await Task.sleep(for: Self.exitPollInterval)
+        }
+        return true
     }
 
     private func makePseudoTerminalIfNeeded() throws -> PseudoTerminal? {
