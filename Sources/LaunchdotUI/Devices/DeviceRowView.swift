@@ -1,9 +1,32 @@
 import SwiftUI
 import LaunchdotCore
 
+struct DeviceAppInfo: Equatable {
+    let projectName: String
+    let targetName: String
+    let status: RunStatus
+
+    var isLive: Bool {
+        status.isLive
+    }
+
+    var statusLabel: String {
+        switch status {
+        case .starting, .building: "building"
+        case .running: "running"
+        case .reloading: "reloading"
+        case .stopped: "stopped"
+        case .failed: "failed"
+        }
+    }
+}
+
 enum DeviceRowText {
-    static func subtitle(for device: Device) -> String {
-        "\(kind(of: device)) · \(state(of: device.state))"
+    static func subtitle(for device: Device, app: DeviceAppInfo? = nil) -> String {
+        if let app {
+            return "\(app.projectName) · \(app.targetName) · \(app.statusLabel)"
+        }
+        return "\(kind(of: device)) · \(state(of: device.state))"
     }
 
     private static func kind(of device: Device) -> String {
@@ -18,7 +41,7 @@ enum DeviceRowText {
 
     private static func state(of state: DeviceState) -> String {
         switch state {
-        case .booted: "Running"
+        case .booted: "Booted"
         case .offline: "Offline"
         case .available: "Stopped"
         }
@@ -54,16 +77,25 @@ struct DeviceRowView: View {
     var body: some View {
         let isRecording = panel.recordingDeviceIDs.contains(device.id)
         let items = DeviceMenuItem.allCases.filter { $0.isAvailable(on: device, isRecording: isRecording) }
+        let liveSession = model.sessions.sessions.first { $0.device.id == device.id && $0.status.isLive }
+        let app = liveSession.map { DeviceAppInfo(projectName: $0.project.name, targetName: $0.target.name, status: $0.status) }
         HStack(spacing: 8) {
-            Circle()
-                .fill(stateColor)
-                .frame(width: 8, height: 8)
+            if let liveSession, let app {
+                MoonGlyphView(
+                    phase: MoonPhase.aggregate(samples: [MoonPhaseSample(status: liveSession.status, progress: liveSession.buildProgress)]),
+                    label: app.statusLabel
+                )
+            } else {
+                Circle()
+                    .fill(stateColor)
+                    .frame(width: 8, height: 8)
+            }
             VStack(alignment: .leading, spacing: 1) {
                 Text(device.name)
                     .lineLimit(1)
-                Text(DeviceRowText.subtitle(for: device))
+                Text(DeviceRowText.subtitle(for: device, app: app))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(app == nil ? Palette.muted.color : Palette.wax.color)
             }
             Spacer(minLength: 8)
             if device.state == .booted, let avdName = panel.avdName(for: device) {

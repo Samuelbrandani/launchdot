@@ -6,7 +6,7 @@ final class DeviceRowTextTests: XCTestCase {
     func testSubtitleNamesKindAndState() {
         XCTAssertEqual(
             DeviceRowText.subtitle(for: Device(id: "a", name: "iPhone 16", platform: .ios, kind: .simulator, state: .booted)),
-            "iOS Simulator · Running"
+            "iOS Simulator · Booted"
         )
         XCTAssertEqual(
             DeviceRowText.subtitle(for: Device(id: "b", name: "Pixel", platform: .android, kind: .emulator, state: .available)),
@@ -18,8 +18,26 @@ final class DeviceRowTextTests: XCTestCase {
         )
         XCTAssertEqual(
             DeviceRowText.subtitle(for: Device(id: "d", name: "Galaxy", platform: .android, kind: .physical, state: .booted)),
-            "Android device · Running"
+            "Android device · Booted"
         )
+    }
+
+    func testRunningAppReplacesTheBootStateInTheSubtitle() {
+        let device = Device(id: "emulator-5554", name: "Pixel 8", platform: .android, kind: .emulator, state: .booted)
+        XCTAssertEqual(
+            DeviceRowText.subtitle(for: device, app: DeviceAppInfo(projectName: "app", targetName: "dev", status: .running)),
+            "app · dev · running"
+        )
+        XCTAssertEqual(
+            DeviceRowText.subtitle(for: device, app: DeviceAppInfo(projectName: "app", targetName: "dev", status: .building)),
+            "app · dev · building"
+        )
+    }
+
+    func testOnlyLiveSessionsMarkADevice() {
+        XCTAssertTrue(DeviceAppInfo(projectName: "app", targetName: "dev", status: .reloading).isLive)
+        XCTAssertFalse(DeviceAppInfo(projectName: "app", targetName: "dev", status: .stopped).isLive)
+        XCTAssertFalse(DeviceAppInfo(projectName: "app", targetName: "dev", status: .failed).isLive)
     }
 
     func testImmediateActionsMapOneToOne() {
