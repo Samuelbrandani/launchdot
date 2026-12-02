@@ -60,12 +60,14 @@ jobs:
       - name: Export release variables
         run: cat build/release/release.env >> "$GITHUB_ENV"
 
-      - name: Create the GitHub release
+      - name: Create the draft GitHub release
         run: |
-          if [[ "$CHANNEL" == "beta" ]]; then
-            gh release create "$GITHUB_REF_NAME" "$DMG_PATH" --title "Launchdot $MARKETING_VERSION" --generate-notes --prerelease
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$DMG_PATH" --clobber
+          elif [[ "$CHANNEL" == "beta" ]]; then
+            gh release create "$GITHUB_REF_NAME" "$DMG_PATH" --title "Launchdot $MARKETING_VERSION" --generate-notes --draft --prerelease
           else
-            gh release create "$GITHUB_REF_NAME" "$DMG_PATH" --title "Launchdot $MARKETING_VERSION" --generate-notes
+            gh release create "$GITHUB_REF_NAME" "$DMG_PATH" --title "Launchdot $MARKETING_VERSION" --generate-notes --draft
           fi
 
       - name: Generate the appcast
@@ -76,11 +78,20 @@ jobs:
           if [[ -f pages/appcast.xml ]]; then
             cp pages/appcast.xml appcast-work/appcast.xml
           fi
+          cp "$DMG_PATH" appcast-work/
           for tag in $(gh release list --limit 20 --json tagName --jq '.[].tagName'); do
             gh release download "$tag" --pattern 'Launchdot-*.dmg' --dir appcast-work --skip-existing
           done
           gh release view "$GITHUB_REF_NAME" --json body --jq .body > "appcast-work/Launchdot-$MARKETING_VERSION.md"
           scripts/generate-appcast.sh appcast-work
+
+      - name: Publish the GitHub release
+        run: |
+          if [[ "$CHANNEL" == "beta" ]]; then
+            gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease
+          else
+            gh release edit "$GITHUB_REF_NAME" --draft=false
+          fi
 
       - name: Publish the appcast to GitHub Pages
         run: |
@@ -89,7 +100,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add appcast.xml
-          git commit -m "chore(appcast): publish $GITHUB_REF_NAME"
+          git diff --cached --quiet || git commit -m "chore(appcast): publish $GITHUB_REF_NAME"
           git push origin gh-pages
 
       - name: Check out the Homebrew tap
@@ -109,7 +120,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Casks/launchdot.rb
-          git commit -m "chore: launchdot $MARKETING_VERSION"
+          git diff --cached --quiet || git commit -m "chore: launchdot $MARKETING_VERSION"
           git push
 
       - name: Remove the signing keychain
