@@ -19,13 +19,16 @@ final class AppModelCommandDevicesTests: XCTestCase {
     private let iPhone = Device(id: "sim-1", name: "iPhone 17", platform: .ios, kind: .simulator)
     private let pixel = Device(id: "emulator-5554", name: "Pixel 9", platform: .android, kind: .emulator)
 
-    private func makeModel(list: @escaping @MainActor (Project) async throws -> [Device]) -> AppModel {
+    private func makeModel(
+        provider: FakeProvider = FakeProvider(handles: []),
+        list: @escaping @MainActor (Project) async throws -> [Device]
+    ) -> AppModel {
         AppModel(
             sessions: SessionStore(),
             preferences: PreferencesStore(defaults: UserDefaults(suiteName: "launchdot.tests.\(UUID().uuidString)")!),
             projects: [flutterApp, webApp, docsApp],
             devices: [iPhone],
-            resolveProvider: { _ in FakeProvider(handles: []) },
+            resolveProvider: { _ in provider },
             listCommandDevices: list
         )
     }
@@ -176,6 +179,19 @@ final class AppModelCommandDevicesTests: XCTestCase {
         model.selectProject("/tmp/alpha")
         XCTAssertEqual(model.devices.map(\.id), ["sim-1"])
         XCTAssertEqual(model.selection.deviceID, "sim-1")
+    }
+
+    func testRunLastStartsTheFlutterProjectAfterSelectingACommandProject() async throws {
+        let listed = [pixel]
+        let model = makeModel(provider: FakeProvider(handles: [FakeRunHandle(), FakeRunHandle()])) { _ in listed }
+        await model.runSelected()
+        model.selectProject("/tmp/site")
+        try await eventually { await MainActor.run { model.devices.map(\.id) == ["emulator-5554"] } }
+        XCTAssertEqual(model.lastRun, PillLastRunInfo(projectName: "alpha", targetName: "dev", deviceName: "iPhone 17"))
+        await model.runLast()
+        XCTAssertEqual(model.sessions.sessions.count, 2)
+        XCTAssertEqual(model.sessions.sessions.last?.project.id, "/tmp/alpha")
+        XCTAssertEqual(model.sessions.sessions.last?.device.id, "sim-1")
     }
 
     func testListingFailureIsShownAndBlocksTheRun() async throws {

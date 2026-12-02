@@ -179,9 +179,13 @@ public final class AppModel {
             let option = projects.first(where: { $0.id == projectID }),
             let stored = preferences.value(for: CorePreferences.lastSelection)[projectID],
             let target = option.targets.first(where: { $0.name == stored.targetName }),
-            let device = devices.first(where: { $0.id == stored.deviceId })
+            let device = storedDevices(for: option.project).first(where: { $0.id == stored.deviceId })
         else { return nil }
         return RunChoice(project: option.project, target: target, device: device)
+    }
+
+    private func storedDevices(for project: Project) -> [Device] {
+        RunDeviceList.devices(for: RunDeviceSource(project: project), daemon: daemonDevices, command: commandDevices)
     }
 
     public func reloadActive() async {
@@ -336,7 +340,7 @@ public final class AppModel {
             lastRun = nil
             return
         }
-        let deviceName = devices.first { $0.id == stored.deviceId }?.name ?? stored.deviceId
+        let deviceName = storedDevices(for: option.project).first { $0.id == stored.deviceId }?.name ?? stored.deviceId
         lastRun = PillLastRunInfo(projectName: option.project.name, targetName: stored.targetName, deviceName: deviceName)
     }
 
