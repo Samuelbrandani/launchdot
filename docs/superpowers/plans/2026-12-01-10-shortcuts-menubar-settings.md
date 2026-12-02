@@ -10,7 +10,17 @@
 
 **Spec:** `docs/specs/2026-12-01-launchdot-design.md` §3.3 (global shortcut), §3.4 (menu bar icon), §4.5 (preferences), §9 (diagnostics), §11.3 (no continuous animation at rest).
 
-**Depends on:** Plan 01 (`RunSession`, `SessionStore`, `RunStatus`), Plan 02 (`PreferencesStore`, `PreferenceKey`, `CorePreferences`, `ProjectCatalog`, `DetectedProject`, `EnvironmentStore`), Plan 04 (`AppModel`, `MoonPhase`, `DotPresentation`, `DotPanelController`, `DisplaySettingsView`, `Notification.Name.launchdotOpenSettings`, the app delegate composition root with `runLastSelection()` and `rebuildCatalog()`, the `LaunchdotUI` and `LaunchdotUITests` targets), Plan 05 (`SessionPreferences`, `NotificationKind`, `TerminalApp`), Plan 07 (`ProcessPreferences.memoryWarningFraction`), Plan 08 (`CLIInstallSection` and `CLIInstaller.standard()`, mounted in the General tab; the `startControlSurface()` call the app delegate gains, which Task 13's diff keeps). Execution order: 01 → 02 → (03, 04, 09) → 05 → 07 → 06 → 08 → **10** → 11 → 12.
+**Depends on:** Plan 01 (`RunSession`, `SessionStore`, `RunStatus`), Plan 02 (`PreferencesStore`, `PreferenceKey`, `CorePreferences`, `ProjectCatalog`, `DetectedProject`, `EnvironmentStore`), Plan 04 (`AppModel`, `MoonPhase`, `DotPresentation`, `DotPanelController`, `DisplaySettingsView`, `Notification.Name.launchdotOpenSettings`, the app delegate composition root with `runLastSelection()` and `rebuildCatalog()`, the `LaunchdotUI` and `LaunchdotUITests` targets), Plan 05 (`SessionPreferences`, `NotificationKind`, `TerminalApp`), Plan 06 (`ToolLocator`/`ExternalTool`, reused by `ToolDiagnostics`), Plan 07 (`ProcessPreferences.memoryWarningFraction`). Execution order: 01 → 02 → (03, 04, 09) → 05 → 07 → 06 → **10** → 08 → 11 → 12.
+
+**Landed ahead of Plan 08.** Plan 10 ran before Plan 08, so it carries work the original order gave to Plan 08 and some changes found during review. Plan 08 was amended to match (it skips its Tasks 9 and 14 and wires `startControlSurface()` after `ChromeAssembly`). What landed under this plan beyond the tasks below:
+- `Sources/LaunchdotCore/Control/CLIInstaller.swift` and `Tests/LaunchdotCoreTests/Control/CLIInstallerTests.swift` (Plan 08 Task 9, code as Plan 08 writes it).
+- `Sources/LaunchdotUI/Settings/CLIInstallSection.swift` (Plan 08 Task 14), mounted in the General tab as `CLIInstallSection(installer: .standard(), searchPath:)`.
+- `Sources/LaunchdotUI/Chrome/ObservationLoop.swift`: the cancellable `withObservationTracking` loop the status item uses, so a removed item stops observing the moon phase. Tested in `Tests/LaunchdotUITests/ObservationLoopTests.swift`.
+- `AppCommands.canRunLast` and `AppCommands.canReloadActive`: the status item menu disables Run Last and Reload Active Session when there is nothing to act on. Tested in `Tests/LaunchdotUITests/AppCommandsTests.swift`.
+- `HotkeyManager.suspend()`/`resume()`: global hotkeys are unregistered while the Shortcuts tab records a combination, so recording an existing binding does not fire it.
+- `ToolDiagnostics` resolves tools through Plan 06's `ToolLocator` instead of its own `PATH` walk, so Diagnostics reports the same path the device actions use.
+- `Tests/LaunchdotUITests/ShortcutModifiersMappingTests.swift`: the `NSEvent.ModifierFlags` → `ShortcutModifiers` mapping of the recorder.
+- `ChromeAssembly` shows the dot once at launch before applying visibility (so `DotPanelController` installs its model hooks and starts its display coordinator even in menu-bar-only mode) and resets the presentation to `.rest` before hiding the dot.
 
 **Conventions for every task:**
 - No comments in code. Names carry the meaning.
@@ -2898,15 +2908,15 @@ git commit -m "feat(ui): add notifications, updates and diagnostics settings tab
 
 **Files:**
 - Create: `Sources/App/ChromeAssembly.swift`
-- Modify: `Sources/App/AppDelegate.swift` (Plan 04, as left by Plan 08)
+- Modify: `Sources/App/AppDelegate.swift` (Plan 04, as left by Plans 05, 07 and 06)
 
 - [ ] **Step 1: Check the Plan 04 names this task uses**
 
 Run: `grep -rn "launchdotOpenSettings" Sources/LaunchdotUI`
 Expected: a match in `Sources/LaunchdotUI/AppNotifications.swift` (the definition) and one in `Sources/LaunchdotUI/PanelView.swift` (the footer's Settings button). This plan must not define it.
 
-Run: `grep -n "public func show()\|public func hide()\|public func setPresentation" Sources/LaunchdotUI/DotPanelController.swift; grep -n "func runLastSelection\|func rebuildCatalog\|startControlSurface()" Sources/App/AppDelegate.swift`
-Expected: the three `DotPanelController` methods, `runLastSelection()`, `rebuildCatalog()`, and the `startControlSurface()` call Plan 08 added at the end of `applicationDidFinishLaunching`.
+Run: `grep -n "public func show()\|public func hide()\|public func setPresentation" Sources/LaunchdotUI/DotPanelController.swift; grep -n "func runLastSelection\|func rebuildCatalog\|dotPanel.show()" Sources/App/AppDelegate.swift`
+Expected: the three `DotPanelController` methods, `runLastSelection()`, `rebuildCatalog()`, and the `dotPanel.show()` call Plan 04 placed at the end of `applicationDidFinishLaunching`, right after `rebuildCatalog()`.
 
 - [ ] **Step 2: Write ChromeAssembly**
 
@@ -2971,6 +2981,7 @@ final class ChromeAssembly {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.settings.show() }
         }
+        dotPanel.show()
         visibilityCancellable = commands.chrome.$visibility.sink { [weak self] visibility in
             self?.applyDotVisibility(visibility)
         }
@@ -2982,6 +2993,9 @@ final class ChromeAssembly {
         if visibility.showDot {
             dotPanel.show()
         } else {
+            if model.presentation != .rest {
+                dotPanel.setPresentation(.rest)
+            }
             dotPanel.hide()
         }
     }
@@ -3012,13 +3026,13 @@ In `Sources/App/AppDelegate.swift`, add the stored property.
 Before:
 
 ```swift
-    private var control: ControlBootstrap?
+    private var discoverySDK: FlutterSDK?
 ```
 
 After:
 
 ```swift
-    private var control: ControlBootstrap?
+    private var discoverySDK: FlutterSDK?
     private var chrome: ChromeAssembly?
 ```
 
@@ -3029,7 +3043,6 @@ Before:
 ```swift
         rebuildCatalog()
         dotPanel.show()
-        startControlSurface()
     }
 ```
 
@@ -3045,7 +3058,6 @@ After:
             runLast: { [weak self] in await self?.runLastSelection() },
             scanConfigurationChanged: { [weak self] in self?.rebuildCatalog() }
         )
-        startControlSurface()
     }
 ```
 
