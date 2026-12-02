@@ -92,6 +92,12 @@ public final class AppModel {
         isDragging = next.isDragging
     }
 
+    public func receiveInstallDrop(_ urls: [URL]) -> Bool {
+        guard devicePanel.receiveDrop(urls) else { return false }
+        handle(.openRequested)
+        return true
+    }
+
     public func setProjects(_ newProjects: [RunProjectOption]) {
         projects = newProjects
         reconcileSelection()

@@ -42,6 +42,16 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.presentation, .rest)
     }
 
+    func testInstallDropOpensThePanelForBuildsOnly() {
+        let model = makeModel(provider: FakeProvider(handles: []))
+        XCTAssertFalse(model.receiveInstallDrop([URL(fileURLWithPath: "/tmp/notes.txt")]))
+        XCTAssertEqual(model.presentation, .rest)
+        XCTAssertNil(model.devicePanel.pendingInstall)
+        XCTAssertTrue(model.receiveInstallDrop([URL(fileURLWithPath: "/tmp/app.ipa")]))
+        XCTAssertEqual(model.presentation, .panel)
+        XCTAssertEqual(model.devicePanel.pendingInstall?.displayName, "app.ipa")
+    }
+
     func testRunSelectedStartsASessionAndRemembersIt() async {
         let model = makeModel(provider: FakeProvider(handles: [FakeRunHandle()]))
         await model.runSelected()
