@@ -25,6 +25,23 @@ final class AvdParserTests: XCTestCase {
         XCTAssertEqual(AvdParser.avds(from: "Available Android Virtual Devices:\n"), [])
     }
 
+    func testOnlyUnloadableAvdsGiveNoDevices() {
+        let output = """
+        Available Android Virtual Devices:
+
+        The following Android Virtual Devices could not be loaded:
+            Name: flutter_emulator
+            Path: /Users/dev/.android/avd/flutter_emulator.avd
+           Error: Missing system image for Google Play arm64-v8a flutter emulator.
+        """
+        XCTAssertEqual(AvdParser.avds(from: output), [])
+    }
+
+    func testSystemImagesWithCarriageReturnProgressAreParsed() {
+        let output = "Loading package information...\rLoading local repository...\r[=====    ] 25% Loading local repository...\r\nInstalled packages:\n  system-images;android-34;google_apis;arm64-v8a | 14 | Google APIs ARM 64 v8a System Image | system-images/android-34/google_apis/arm64-v8a\n"
+        XCTAssertEqual(AvdParser.systemImages(from: output).map(\.packageID), ["system-images;android-34;google_apis;arm64-v8a"])
+    }
+
     func testSystemImagesNewestApiFirst() throws {
         let images = AvdParser.systemImages(from: try Fixture.text("sdkmanager-list-installed.txt"))
         XCTAssertEqual(images.map(\.packageID), [

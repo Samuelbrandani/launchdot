@@ -6,7 +6,9 @@
         "dataPathSize" : 1847296000,
         "logPath" : "\/Users\/dev\/Library\/Logs\/CoreSimulator\/A1B2C3D4-0000-4000-8000-000000000016",
         "udid" : "A1B2C3D4-0000-4000-8000-000000000016",
+        "lastUsedAt" : "2026-11-30T14:02:11Z",
         "isAvailable" : true,
+        "logPathSize" : 274432,
         "deviceTypeIdentifier" : "com.apple.CoreSimulator.SimDeviceType.iPhone-16",
         "state" : "Booted",
         "name" : "iPhone 16"
