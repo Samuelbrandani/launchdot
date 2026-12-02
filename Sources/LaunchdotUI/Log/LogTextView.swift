@@ -9,7 +9,7 @@ final class LogTextSurface {
 
     private let font = NSFont(name: "JetBrainsMono-Regular", size: LogTextSurface.fontSize)
         ?? NSFont.monospacedSystemFont(ofSize: LogTextSurface.fontSize, weight: .regular)
-    private let errorBackground = NSColor(srgbRed: 0xB8 / 255, green: 0x32 / 255, blue: 0x2F / 255, alpha: 0.28)
+    private let errorBackground = Palette.eclipse.nsColor(alpha: SurfaceOpacity.logErrorBackground)
     private var lineLengths: [Int] = []
     weak var textView: NSTextView?
     weak var scrollView: NSScrollView?

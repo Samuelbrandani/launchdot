@@ -14,7 +14,7 @@ public struct EmulatorMemoryLabel: View {
         let bytes = model.processes.memory(forAvd: avdName)
         Text(bytes.map(MemoryFormat.string) ?? "–")
             .font(.caption.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Palette.muted.color)
             .help("Resident memory of this emulator")
             .accessibilityLabel(bytes.map { "Memory \(MemoryFormat.string($0))" } ?? "Memory unknown")
             .reportsProcessVisibility(model: model, role: .memoryLabel)

@@ -1,16 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="660" height="400" viewBox="0 0 660 400">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#151927"/>
+    <radialGradient id="sky" cx="660" cy="200" r="689.6" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#141824"/>
+      <stop offset="0.62" stop-color="#08090D"/>
       <stop offset="1" stop-color="#08090D"/>
-    </linearGradient>
+    </radialGradient>
+    <radialGradient id="halo" cx="660" cy="200" r="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#E9E4D8" stop-opacity="0.18"/>
+      <stop offset="0.57" stop-color="#E9E4D8" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#E9E4D8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lit" cx="638.4" cy="171.2" r="135" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FBF9F4"/>
+      <stop offset="0.6" stop-color="#E4DFD3"/>
+      <stop offset="1" stop-color="#BDB7AA"/>
+    </radialGradient>
   </defs>
   <rect width="660" height="400" fill="url(#sky)"/>
-  <circle cx="660" cy="200" r="150" fill="#ECEAE4" opacity="0.05"/>
+  <circle cx="120" cy="70" r="1.5" fill="#8B8E98"/>
+  <circle cx="250" cy="330" r="1" fill="#8B8E98"/>
+  <circle cx="70" cy="250" r="1" fill="#5A5E6A"/>
+  <circle cx="430" cy="60" r="1" fill="#5A5E6A"/>
+  <circle cx="660" cy="200" r="128" fill="url(#halo)" opacity="0.7"/>
+  <path d="M660 110 A90 90 0 0 0 660 290 Z" fill="url(#lit)"/>
+  <circle cx="628.7" cy="168.7" r="13.3" fill="#CFC9BC" opacity="0.55"/>
+  <circle cx="613" cy="223.5" r="8.6" fill="#CFC9BC" opacity="0.5"/>
+  <circle cx="648.3" cy="254.8" r="5.5" fill="#CFC9BC" opacity="0.45"/>
+  <circle cx="597.4" cy="188.3" r="3.9" fill="#CFC9BC" opacity="0.45"/>
   <path d="M 262 200 L 398 200" stroke="#8B8E98" stroke-width="3" stroke-linecap="round" fill="none"/>
   <path d="M 384 186 L 400 200 L 384 214" stroke="#8B8E98" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <text x="330" y="352" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" fill="#8B8E98">Drag Launchdot to Applications</text>
-  <circle cx="262" cy="64" r="2" fill="#ECEAE4" opacity="0.7"/>
-  <circle cx="148" cy="108" r="1.5" fill="#ECEAE4" opacity="0.5"/>
-  <circle cx="470" cy="52" r="2" fill="#F2B544" opacity="0.8"/>
+  <text x="330" y="352" text-anchor="middle" font-family="Inter, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" fill="#8B8E98">Drag Launchdot to Applications</text>
 </svg>

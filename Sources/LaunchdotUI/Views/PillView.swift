@@ -1,33 +1,36 @@
 import SwiftUI
 
 enum PillSymbol: String {
-    case reload = "bolt.fill"
+    case reload = "bolt"
     case restart = "arrow.clockwise"
     case stop = "stop.fill"
     case run = "play.fill"
+
+    var label: String {
+        switch self {
+        case .reload: return "Hot reload"
+        case .restart: return "Hot restart"
+        case .stop: return "Stop"
+        case .run: return "Run last"
+        }
+    }
 }
 
 struct PillIconButton: View {
     let symbol: PillSymbol
     let enabled: Bool
-    var tint: Color = Palette.moonlight.color
+    var role: ChromeButtonRole = .control
     let action: () -> Void
-
-    @State private var isHovering = false
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol.rawValue)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 28, height: 28)
-                .background(Circle().fill(Palette.moonlight.color.opacity(isHovering && enabled ? 0.12 : 0)))
-                .contentShape(Circle())
+                .font(Typography.font(.pillTitle))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.chrome(role))
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.35)
-        .onHover { isHovering = $0 }
+        .help(symbol.label)
+        .accessibilityLabel(symbol.label)
     }
 }
 
@@ -39,42 +42,41 @@ struct PillView: View {
     }
 
     private var shape: UnevenRoundedRectangle {
-        let inner = DotLayout.pillSize.height / 2
+        let radius = Radius.pill
         if model.edge == .right {
-            return UnevenRoundedRectangle(topLeadingRadius: inner, bottomLeadingRadius: inner, bottomTrailingRadius: 0, topTrailingRadius: 0, style: .continuous)
+            return UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: radius, bottomTrailingRadius: 0, topTrailingRadius: 0, style: .continuous)
         }
-        return UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0, bottomTrailingRadius: inner, topTrailingRadius: inner, style: .continuous)
+        return UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0, bottomTrailingRadius: radius, topTrailingRadius: radius, style: .continuous)
     }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: ChromeMetrics.pillSpacing) {
             label
             controls
         }
-        .padding(.horizontal, 10)
+        .padding(.leading, model.edge == .right ? ChromeMetrics.pillInnerPadding : ChromeMetrics.pillEdgePadding)
+        .padding(.trailing, model.edge == .right ? ChromeMetrics.pillEdgePadding : ChromeMetrics.pillInnerPadding)
         .frame(width: DotLayout.pillSize.width, height: DotLayout.pillSize.height)
-        .background(shape.fill(Palette.night.color))
-        .overlay(shape.stroke(Palette.muted.color.opacity(0.25), lineWidth: 1))
+        .chromeSurface(shape, opacity: SurfaceOpacity.pill, shadow: .pill, openEdge: model.edge)
     }
 
     private var label: some View {
-        HStack(spacing: 8) {
-            MoonView(phase: model.moonPhase, edge: model.edge, animationsActive: model.isDotOnVisibleDisplay)
-                .frame(width: 16, height: 16)
+        HStack(spacing: ChromeMetrics.pillSpacing) {
+            MoonView(phase: model.moonPhase, motion: model.moonMotion(highlighted: true))
+                .frame(width: ChromeMetrics.pillMoonSide, height: ChromeMetrics.pillMoonSide)
             Text(content.title)
-                .font(Typography.font(.interface, size: 12, weight: .medium))
+                .font(Typography.font(.pillTitle))
                 .foregroundStyle(Palette.moonlight.color)
                 .lineLimit(1)
                 .truncationMode(.tail)
             if let reloadText = content.reloadText {
-                HStack(spacing: 2) {
-                    Image(systemName: PillSymbol.reload.rawValue)
-                    Text(reloadText)
-                }
-                .font(Typography.font(.mono, size: 11))
-                .foregroundStyle(Palette.muted.color)
+                Text(reloadText)
+                    .font(Typography.font(.metric))
+                    .foregroundStyle(Palette.muted.color)
+                    .contentTransition(.numericText())
+                    .animation(MotionPolicy.treatment(for: .valueChange, reduceMotion: model.reduceMotion).animation, value: reloadText)
             }
-            Spacer(minLength: 4)
+            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .contentShape(Rectangle())
@@ -83,7 +85,7 @@ struct PillView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: ChromeMetrics.pillSpacing) {
             if content.mode == .session {
                 PillIconButton(symbol: .reload, enabled: content.canReload) {
                     Task { await model.reloadActive() }
@@ -96,7 +98,7 @@ struct PillView: View {
                 }
             }
             if content.showsRun {
-                PillIconButton(symbol: .run, enabled: true, tint: Palette.wax.color) {
+                PillIconButton(symbol: .run, enabled: true, role: .primary) {
                     Task { await model.runLast() }
                 }
             }

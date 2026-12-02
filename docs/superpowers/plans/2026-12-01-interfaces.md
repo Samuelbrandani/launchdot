@@ -489,3 +489,22 @@ extension SessionStore { public func stop(_ sessionsToStop: [RunSession]) async 
 - `ControlSources.provider` (Plan 08) is now `@Sendable (Project) async throws -> (any Provider)?`, so router errors reach the CLI/MCP caller as `action_failed` with the router's message. `ControlBootstrap.init(model:projects:deviceCatalog:providers:)` takes the router in the place of `environmentStore:`, its private `provider(for:environmentStore:)` is gone, and `stop()` is `async`.
 - `AppDelegate` gains `providerRouter: ProviderRouter!`. `rebuildCatalog()` scans with `ProviderRouter.detectors`. `applicationWillTerminate(_:)` runs `BoundedShutdown.run(steps:)` with the control server stop first, then `DaemonPool.shutdown()`, waiting at most `BoundedShutdown.defaultBudget` (3 s). It is reached only after Plan 05's `QuitCoordinator` has replied.
 - Quit (spec §9 as amended by Plan 13): with "Keep running", only Flutter sessions are kept. `QuitPolicy.stops(.command, on: .keepRunning)` is `true`, so command sessions are stopped before Launchdot exits. `QuitPolicy.outcome(for:)` from Plan 05 is unchanged; `QuitFlow` uses `outcome(for:liveProviders:)`.
+
+## Plan 14 — Identity and motion
+
+```swift
+public enum BuildProgress { public static func fraction(steps: Int) -> Double }
+extension RunSession { public var progressSteps: Int { get }; public var buildProgress: Double? { get } }
+public struct MoonPhaseSample { public init(status: RunStatus, progress: Double?) }
+extension MoonPhase { public static func aggregate(samples: [MoonPhaseSample]) -> MoonPhase }
+public struct MoonStyle { public let illumination: Double; public let tone: MoonTone; public let disk: MoonDisk; public let craters: MoonCraters; public let glowsWhileActive: Bool }
+public enum MoonGeometry { litPath(illumination:radius:center:on:), craterPath(_:radius:center:on:yAxis:), rimWidth(radius:) }
+public enum MotionPolicy { public static func treatment(for: MotionIntent, reduceMotion: Bool) -> MotionTreatment }
+public enum MoonAnimationPlanner { public static func plan(from: MoonRender?, to: MoonRender) -> MoonAnimationPlan }
+public final class MoonLayer { public func render(_ next: MoonRender) }
+public enum DotLayout { contentFrame(presentation:position:visibleFrame:), frame(presentation:position:visibleFrame:) (window with shadow room), contentRect(presentation:edge:windowSize:), insets(for:), shrinkDelay }
+@MainActor public protocol ReduceMotionSource { var isReduced: Bool { get }; func observe(_:) }
+extension AppModel { public var reduceMotion: Bool; public private(set) var presentationMotion: MotionIntent; public func moonMotion(highlighted: Bool) -> MoonMotionContext }
+```
+
+`DotLayout.frame` now returns the window frame including shadow room; callers that need the visible content use `contentFrame`. `MoonStyle.pulses` is gone (`glowsWhileActive`), `MoonLayer.apply(_:facing:animated:)` and `setPulsing(_:)` are replaced by `render(_:)`, and `SessionStatusGlyph`/`SessionPalette` are replaced by `MoonGlyphView` and the Theme palettes.

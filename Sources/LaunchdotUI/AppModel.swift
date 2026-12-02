@@ -11,7 +11,12 @@ public final class AppModel {
     public let activity: SessionActivityObserver
     public let devicePanel: DevicesPanelModel
     public var activeSessionID: RunSession.ID?
-    public var presentation: DotPresentation = .rest
+    public var presentation: DotPresentation = .rest {
+        didSet {
+            presentationMotion = MotionIntent.presentationChange(from: oldValue, to: presentation)
+        }
+    }
+    public private(set) var presentationMotion: MotionIntent = .collapse
     public var edge: ScreenEdge = .right
     public private(set) var projects: [RunProjectOption]
     public private(set) var devices: [Device]
@@ -28,6 +33,7 @@ public final class AppModel {
     public var knownDisplayNames: [String: String]
     public var displayStatusMessage: String?
     public var isDotOnVisibleDisplay = true
+    public var reduceMotion = false
     public var isPanelMounted = false
     public var lastErrorMessage: String?
 
@@ -103,7 +109,11 @@ public final class AppModel {
     }
 
     public var moonPhase: MoonPhase {
-        MoonPhase.aggregate(sessions.sessions.map(\.status))
+        MoonPhase.aggregate(samples: sessions.sessions.map { MoonPhaseSample(status: $0.status, progress: $0.buildProgress) })
+    }
+
+    public func moonMotion(highlighted: Bool) -> MoonMotionContext {
+        MoonMotionContext(edge: edge, isVisible: isDotOnVisibleDisplay, isHighlighted: highlighted, reduceMotion: reduceMotion)
     }
 
     public var pillContent: PillContent {

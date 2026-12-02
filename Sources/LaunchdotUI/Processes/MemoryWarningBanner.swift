@@ -15,7 +15,7 @@ struct MemoryWarningBanner: View {
             if !warning.suggestions.isEmpty {
                 Text("Consider stopping: \(suggestionText)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.muted.color)
             }
         }
         .padding(8)

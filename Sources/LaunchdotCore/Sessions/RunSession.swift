@@ -15,6 +15,11 @@ public final class RunSession: Identifiable {
     public private(set) var lastReload: Duration?
     public private(set) var failureSummary: String?
     public private(set) var stopRequested = false
+    public private(set) var progressSteps = 0
+
+    public var buildProgress: Double? {
+        status == .building ? BuildProgress.fraction(steps: progressSteps) : nil
+    }
     @ObservationIgnored public let log = SessionLog()
     @ObservationIgnored let handle: any RunHandle
 
@@ -77,9 +82,13 @@ public final class RunSession: Identifiable {
             if status == .starting {
                 status = .building
             }
+            if status == .building {
+                progressSteps += 1
+            }
         case .started(let url):
             webURL = url
             failureSummary = nil
+            progressSteps = 0
             status = .running
         case .reloaded(let duration):
             lastReload = duration

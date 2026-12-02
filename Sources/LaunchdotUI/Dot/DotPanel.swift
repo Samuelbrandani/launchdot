@@ -41,6 +41,13 @@ final class DotPanel: NSPanel {
 final class DotRootView: NSView {
     var onPointerEntered: () -> Void = {}
     var onPointerExited: () -> Void = {}
+    var hoverRect: CGRect = .zero {
+        didSet {
+            if hoverRect != oldValue {
+                updateTrackingAreas()
+            }
+        }
+    }
     private var hoverArea: NSTrackingArea?
 
     override func updateTrackingAreas() {
@@ -49,8 +56,8 @@ final class DotRootView: NSView {
             removeTrackingArea(hoverArea)
         }
         let area = NSTrackingArea(
-            rect: .zero,
-            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            rect: hoverRect,
+            options: [.mouseEnteredAndExited, .activeAlways],
             owner: self,
             userInfo: nil
         )

@@ -1,8 +1,6 @@
 import SwiftUI
 
 struct RestDotView: View {
-    private static let badgeSize: CGFloat = 12
-
     let model: AppModel
 
     private var alignment: Alignment {
@@ -20,25 +18,18 @@ struct RestDotView: View {
 
     var body: some View {
         ZStack(alignment: alignment) {
-            MoonView(phase: model.moonPhase, edge: model.edge, animationsActive: model.isDotOnVisibleDisplay)
+            MoonView(phase: model.moonPhase, motion: model.moonMotion(highlighted: false))
                 .frame(width: DotLayout.dotDiameter, height: DotLayout.dotDiameter)
                 .offset(x: overshoot)
             if sessionCount > 1 {
-                badge
+                CountBadge(count: sessionCount)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: model.edge == .right ? .topLeading : .topTrailing)
+                    .transition(.chrome(ChromeTransition.kind(for: .rest, reduceMotion: model.reduceMotion), anchor: .center))
             }
         }
         .frame(width: DotLayout.restSize.width, height: DotLayout.restSize.height, alignment: alignment)
         .contentShape(Rectangle())
         .onTapGesture { model.handle(.clicked) }
         .dotDrag(model)
-    }
-
-    private var badge: some View {
-        Text("\(sessionCount)")
-            .font(Typography.font(.mono, size: 8, weight: .bold))
-            .foregroundStyle(Palette.night.color)
-            .frame(width: Self.badgeSize, height: Self.badgeSize)
-            .background(Circle().fill(Palette.moonlight.color))
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: model.edge == .right ? .topLeading : .topTrailing)
     }
 }

@@ -16,6 +16,47 @@ public enum FontFamily: CaseIterable, Sendable {
     }
 }
 
+public enum TextStyle: CaseIterable, Sendable {
+    case panelTitle
+    case sectionTitle
+    case pillTitle
+    case body
+    case label
+    case button
+    case badge
+    case metric
+    case rowMetric
+    case log
+
+    public var family: FontFamily {
+        switch self {
+        case .panelTitle, .sectionTitle: return .display
+        case .pillTitle, .body, .label, .button, .badge: return .interface
+        case .metric, .rowMetric, .log: return .mono
+        }
+    }
+
+    public var size: CGFloat {
+        switch self {
+        case .panelTitle: return 17
+        case .pillTitle, .button: return 15
+        case .sectionTitle, .body: return 14
+        case .metric: return 13
+        case .label, .badge, .rowMetric: return 12
+        case .log: return 11
+        }
+    }
+
+    public var weight: Font.Weight {
+        switch self {
+        case .panelTitle: return .bold
+        case .pillTitle, .button, .badge: return .semibold
+        case .sectionTitle: return .medium
+        case .body, .label, .metric, .rowMetric, .log: return .regular
+        }
+    }
+}
+
 public enum SystemFontDesign: Equatable, Sendable {
     case standard
     case monospaced
@@ -68,6 +109,10 @@ public enum Typography {
         case .system(let design):
             return .system(size: size, weight: weight, design: design == .monospaced ? .monospaced : .default)
         }
+    }
+
+    public static func font(_ style: TextStyle) -> Font {
+        font(style.family, size: style.size, weight: style.weight)
     }
 
     private static func resolution(for family: FontFamily) -> FontResolution {

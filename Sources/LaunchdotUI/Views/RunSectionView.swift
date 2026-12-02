@@ -9,7 +9,7 @@ struct PickerOption: Identifiable, Hashable {
     let label: String
 }
 
-struct PickerRow: View {
+struct PickerField: View {
     let title: String
     let options: [PickerOption]
     let selectedID: String?
@@ -20,30 +20,34 @@ struct PickerRow: View {
         options.first { $0.id == selectedID }?.label ?? "None"
     }
 
+    private var fieldShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
+    }
+
     var body: some View {
-        HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: ChromeMetrics.fieldLabelSpacing) {
             Text(title)
-                .font(Typography.font(.interface, size: 12))
+                .font(Typography.font(.label))
                 .foregroundStyle(Palette.muted.color)
-                .frame(width: 56, alignment: .leading)
             Menu {
                 ForEach(options) { option in
                     Button(option.label) { onSelect(option.id) }
                 }
             } label: {
-                HStack {
+                HStack(spacing: ChromeMetrics.inlineSpacing) {
                     Text(selectedLabel)
-                        .font(Typography.font(.interface, size: 13))
+                        .font(Typography.font(.body))
                         .foregroundStyle(Palette.moonlight.color)
                         .lineLimit(1)
-                    Spacer(minLength: 4)
+                    Spacer(minLength: 0)
                     Image(systemName: PanelSymbol.chooser.rawValue)
-                        .font(.system(size: 10))
+                        .font(Typography.font(.label))
                         .foregroundStyle(Palette.muted.color)
                 }
-                .padding(.horizontal, 10)
-                .frame(height: 30)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Palette.moonlight.color.opacity(0.06)))
+                .padding(.horizontal, ChromeMetrics.fieldHorizontalPadding)
+                .frame(height: ChromeMetrics.fieldHeight)
+                .background(fieldShape.fill(SurfacePalette.control.color))
+                .overlay(fieldShape.stroke(SurfacePalette.controlBorder.color, lineWidth: ChromeMetrics.borderWidth))
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -61,37 +65,38 @@ struct RunSectionView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(PanelSection.run.title)
-                .font(Typography.font(.display, size: 15, weight: .medium))
-                .foregroundStyle(Palette.moonlight.color)
+        VStack(alignment: .leading, spacing: ChromeMetrics.panelSpacing) {
             if model.projects.isEmpty {
                 Text("No projects found yet. Add a scan root in Settings.")
-                    .font(Typography.font(.interface, size: 12))
+                    .font(Typography.font(.label))
                     .foregroundStyle(Palette.muted.color)
             } else {
-                PickerRow(
+                PickerField(
                     title: "Project",
                     options: model.projects.map { PickerOption(id: $0.id, label: $0.project.name) },
                     selectedID: model.selection.projectID,
                     onSelect: model.selectProject
                 )
-                PickerRow(
-                    title: "Target",
-                    options: targetOptions,
-                    selectedID: model.selection.targetName,
-                    onSelect: model.selectTarget
-                )
-                PickerRow(
-                    title: "Device",
-                    options: model.devices.map { PickerOption(id: $0.id, label: $0.name) },
-                    selectedID: model.selection.deviceID,
-                    onSelect: model.selectDevice,
-                    onOpen: model.refreshRunDevices
-                )
+                HStack(alignment: .top, spacing: ChromeMetrics.inlineSpacing) {
+                    PickerField(
+                        title: "Target",
+                        options: targetOptions,
+                        selectedID: model.selection.targetName,
+                        onSelect: model.selectTarget
+                    )
+                    .frame(maxWidth: .infinity)
+                    PickerField(
+                        title: "Device",
+                        options: model.devices.map { PickerOption(id: $0.id, label: $0.name) },
+                        selectedID: model.selection.deviceID,
+                        onSelect: model.selectDevice,
+                        onOpen: model.refreshRunDevices
+                    )
+                    .frame(maxWidth: .infinity)
+                }
                 if let failure = model.commandDeviceFailure {
                     Text(failure)
-                        .font(Typography.font(.mono, size: 11))
+                        .font(Typography.font(.log))
                         .foregroundStyle(Palette.eclipse.color)
                         .lineLimit(2)
                 }
@@ -99,7 +104,7 @@ struct RunSectionView: View {
             runButton
             if let message = model.lastErrorMessage {
                 Text(message)
-                    .font(Typography.font(.mono, size: 11))
+                    .font(Typography.font(.log))
                     .foregroundStyle(Palette.eclipse.color)
                     .lineLimit(3)
             }
@@ -108,19 +113,13 @@ struct RunSectionView: View {
     }
 
     private var runButton: some View {
-        let isEnabled = model.resolvedChoice != nil
-        return Button {
+        Button {
             Task { await model.runSelected() }
         } label: {
             Label("Run", systemImage: PillSymbol.run.rawValue)
-                .font(Typography.font(.interface, size: 13, weight: .semibold))
-                .foregroundStyle(Palette.night.color)
-                .frame(maxWidth: .infinity)
-                .frame(height: 34)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Palette.wax.color))
+                .font(Typography.font(.button))
         }
-        .buttonStyle(.plain)
-        .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.4)
+        .buttonStyle(.chrome(.primary, shape: .wide))
+        .disabled(model.resolvedChoice == nil)
     }
 }
