@@ -31,6 +31,7 @@ struct DotContentView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: anchor)))
         case .pill:
             PillView(model: model)
+                .padding(DotLayout.insets(for: .pill).edgeInsets(edge: model.edge))
                 .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: anchor)))
         case .panel:
             EmptyView()
@@ -42,6 +43,7 @@ struct DotContentView: View {
         if model.isPanelMounted || isPanelVisible {
             PanelView(model: model)
                 .frame(width: DotLayout.panelSize.width, height: DotLayout.panelSize.height)
+                .padding(DotLayout.insets(for: .panel).edgeInsets(edge: model.edge))
                 .opacity(isPanelVisible ? 1 : 0)
                 .allowsHitTesting(isPanelVisible)
                 .accessibilityHidden(!isPanelVisible)

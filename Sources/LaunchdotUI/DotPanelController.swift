@@ -22,6 +22,7 @@ public final class DotPanelController {
     private var teardownTask: Task<Void, Never>?
     private var shrinkTask: Task<Void, Never>?
     private var outsideClickMonitor: Any?
+    private var shadowClickMonitor: Any?
     private var occlusionObserver: NSObjectProtocol?
     private var dragStartScreenUUID: String?
     private var hasShown = false
@@ -106,6 +107,7 @@ public final class DotPanelController {
         guard let screen = currentScreen else { return }
         let frame = DotLayout.frame(presentation: windowPresentation, position: position, visibleFrame: screen.visibleFrame)
         panel.setFrame(frame, display: false)
+        rootView.hoverRect = DotLayout.contentRect(presentation: windowPresentation, edge: position.edge, windowSize: frame.size)
     }
 
     private func trackPresentation() {
@@ -178,10 +180,33 @@ public final class DotPanelController {
             outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
                 MainActor.assumeIsolated { self?.model.handle(.panelDismissed) }
             }
-        } else if let monitor = outsideClickMonitor {
-            NSEvent.removeMonitor(monitor)
-            outsideClickMonitor = nil
+            shadowClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+                let location = event.locationInWindow
+                let windowNumber = event.windowNumber
+                let swallowed = MainActor.assumeIsolated {
+                    self?.dismissIfShadowClick(at: location, windowNumber: windowNumber) ?? false
+                }
+                return swallowed ? nil : event
+            }
+        } else {
+            if let monitor = outsideClickMonitor {
+                NSEvent.removeMonitor(monitor)
+                outsideClickMonitor = nil
+            }
+            if let monitor = shadowClickMonitor {
+                NSEvent.removeMonitor(monitor)
+                shadowClickMonitor = nil
+            }
         }
+    }
+
+    private func dismissIfShadowClick(at location: CGPoint, windowNumber: Int) -> Bool {
+        guard windowNumber == panel.windowNumber,
+              DotLayout.isInShadowRoom(location, presentation: windowPresentation, edge: position.edge, windowSize: panel.frame.size) else {
+            return false
+        }
+        model.handle(.panelDismissed)
+        return true
     }
 
     private func dragChanged() {
@@ -200,7 +225,10 @@ public final class DotPanelController {
 
     private func dragEnded() {
         guard model.isDragging else { return }
-        let pointerInside = panel.frame.contains(NSEvent.mouseLocation)
+        let pointerInside = currentScreen.map {
+            DotLayout.contentFrame(presentation: windowPresentation, position: position, visibleFrame: $0.visibleFrame)
+                .contains(NSEvent.mouseLocation)
+        } ?? false
         model.handle(.dragEnded(pointerInside: pointerInside))
         guard let screen = currentScreen else { return }
         coordinator.persist(position, on: screen.uuid)
