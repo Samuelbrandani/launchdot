@@ -38,7 +38,9 @@ public enum AvdParser {
                 if lhs.apiLevel != rhs.apiLevel {
                     return lhs.apiLevel.compare(rhs.apiLevel, options: .numeric) == .orderedDescending
                 }
-                return lhs.tag < rhs.tag
+                if lhs.tag != rhs.tag { return lhs.tag < rhs.tag }
+                if lhs.abi != rhs.abi { return lhs.abi < rhs.abi }
+                return lhs.packageID < rhs.packageID
             }
     }
 
@@ -53,6 +55,11 @@ public enum AvdParser {
             return (candidate, line.dropFirst(candidate.rawValue.count).trimmingCharacters(in: .whitespaces))
         }
         return nil
+    }
+
+    private static func profileID(fromDeviceValue value: String) -> String {
+        guard value.hasSuffix(")"), let range = value.range(of: " (", options: .backwards) else { return value }
+        return String(value[..<range.lowerBound])
     }
 
     private static func systemImage(from line: String) -> SystemImage? {
@@ -80,7 +87,7 @@ public enum AvdParser {
             case .name:
                 break
             case .device:
-                deviceProfile = value.split(separator: " ").first.map(String.init)
+                deviceProfile = AvdParser.profileID(fromDeviceValue: value)
             case .path:
                 path = value
             case .target:

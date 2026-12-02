@@ -45,4 +45,30 @@ final class AvdParserTests: XCTestCase {
         let profiles = AvdParser.deviceProfiles(from: try Fixture.text("avdmanager-list-device-compact.txt"))
         XCTAssertEqual(profiles, ["medium_phone", "pixel_8", "pixel_8_pro", "pixel_tablet", "Nexus 5", "tv_1080p"])
     }
+
+    func testDeviceProfileWithSpacesKeepsWholeId() {
+        let text = """
+        Available Android Virtual Devices:
+            Name: Nexus_5_API_30
+          Device: Nexus 5 (Google)
+            Path: /Users/dev/.android/avd/Nexus_5_API_30.avd
+        """
+        XCTAssertEqual(AvdParser.avds(from: text).first?.deviceProfile, "Nexus 5")
+    }
+
+    func testDeviceProfileWithoutManufacturerIsKept() {
+        let text = """
+            Name: Custom_AVD
+          Device: custom_profile
+        """
+        XCTAssertEqual(AvdParser.avds(from: text).first?.deviceProfile, "custom_profile")
+    }
+
+    func testSystemImagesWithSameApiAndTagAreOrderedByAbi() {
+        let text = """
+          system-images;android-34;google_apis;x86_64     | 2 | Google APIs Intel x86_64 Atom System Image
+          system-images;android-34;google_apis;arm64-v8a  | 2 | Google APIs ARM 64 v8a System Image
+        """
+        XCTAssertEqual(AvdParser.systemImages(from: text).map(\.abi), ["arm64-v8a", "x86_64"])
+    }
 }
