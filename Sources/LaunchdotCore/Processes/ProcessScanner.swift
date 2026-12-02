@@ -24,6 +24,8 @@ public struct ProcessScanner: Sendable {
     }
 
     public func scan(includePorts: Bool, sessionRoots: [UUID: Int32]) -> [ManagedProcess] {
+        let signpost = Signposts.begin(.processScan)
+        defer { Signposts.end(signpost) }
         let records = ownRecords()
         let sessionByRoot = Dictionary(sessionRoots.map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
         let candidates = records.values

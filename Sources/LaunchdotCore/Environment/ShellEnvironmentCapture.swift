@@ -84,6 +84,8 @@ public struct ShellEnvironmentCapture: Sendable {
         timeout: Duration,
         beforeLaunch: @escaping @Sendable () async -> Void
     ) async throws -> [String: String] {
+        let signpost = Signposts.begin(.environmentCapture)
+        defer { Signposts.end(signpost) }
         let collected = CapturedBytes()
         let process = ChildProcess(
             executable: URL(fileURLWithPath: shell),

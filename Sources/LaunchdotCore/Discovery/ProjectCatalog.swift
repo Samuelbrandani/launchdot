@@ -149,6 +149,8 @@ public actor ProjectCatalog {
     }
 
     private func scanAll() async {
+        let signpost = Signposts.begin(.projectScan)
+        defer { Signposts.end(signpost) }
         let jobs = (roots + extraFolders).map { ScanJob(folder: $0, maxDepth: scanDepth) }
         let scans = await runScans(jobs)
         guard !Task.isCancelled else { return }
