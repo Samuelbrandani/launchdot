@@ -164,7 +164,7 @@ public final class DevicesPanelModel {
     }
 
     public func receiveDrop(_ urls: [URL]) -> Bool {
-        guard let artifact = urls.lazy.compactMap({ AppArtifact(url: $0) }).first else { return false }
+        guard !isInstalling, let artifact = urls.lazy.compactMap({ AppArtifact(url: $0) }).first else { return false }
         pendingInstall = artifact
         installState = .idle
         return true

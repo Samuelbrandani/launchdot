@@ -201,6 +201,24 @@ final class DevicesPanelModelTests: XCTestCase {
         XCTAssertEqual(harness.model.installState, .failed("INSTALL_FAILED_NO_MATCHING_ABIS"))
     }
 
+    func testDropDuringInstallIsRejected() async {
+        let gate = DispatchSemaphore(value: 0)
+        let harness = makeHarness(flutterDevices: [phone]) { invocation in
+            if invocation.commandLine.contains(" install ") { gate.wait() }
+            return .ok("Success\n")
+        }
+        await harness.model.refresh()
+        _ = harness.model.receiveDrop([URL(fileURLWithPath: "/tmp/app.apk")])
+        let install = Task { await harness.model.installPending(on: phone, launchAfter: false) }
+        while !harness.model.isInstalling { await Task.yield() }
+        XCTAssertFalse(harness.model.receiveDrop([URL(fileURLWithPath: "/tmp/other.ipa")]))
+        XCTAssertEqual(harness.model.pendingInstall?.displayName, "app.apk")
+        XCTAssertEqual(harness.model.installState, .installing(deviceID: phone.id))
+        gate.signal()
+        await install.value
+        XCTAssertEqual(harness.model.feedback, .done("Installed app.apk on Galaxy A54"))
+    }
+
     func testCancelInstallResetsState() {
         let harness = makeHarness()
         _ = harness.model.receiveDrop([URL(fileURLWithPath: "/tmp/app.apk")])
