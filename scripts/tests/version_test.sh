@@ -61,6 +61,10 @@ git tag v1.3.0-beta.50
 assert_fails "beta number above 49 is rejected" "$VERSION_SCRIPT"
 
 git tag -d v1.3.0-beta.50 >/dev/null
+git tag v1.3.0-beta.08
+assert_eq "308" "$(read_key CURRENT_PROJECT_VERSION)" "a zero-padded beta number is read as decimal"
+
+git tag -d v1.3.0-beta.08 >/dev/null
 git tag v1.4
 assert_fails "malformed release tag is rejected" "$VERSION_SCRIPT"
 

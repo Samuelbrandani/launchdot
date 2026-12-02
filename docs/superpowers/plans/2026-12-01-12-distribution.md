@@ -256,6 +256,10 @@ git tag v1.3.0-beta.50
 assert_fails "beta number above 49 is rejected" "$VERSION_SCRIPT"
 
 git tag -d v1.3.0-beta.50 >/dev/null
+git tag v1.3.0-beta.08
+assert_eq "308" "$(read_key CURRENT_PROJECT_VERSION)" "a zero-padded beta number is read as decimal"
+
+git tag -d v1.3.0-beta.08 >/dev/null
 git tag v1.4
 assert_fails "malformed release tag is rejected" "$VERSION_SCRIPT"
 
@@ -324,7 +328,7 @@ marketing_version() {
 }
 
 prerelease_number() {
-  local number="${1##*.}"
+  local number=$((10#${1##*.}))
   [[ "$number" -ge 1 && "$number" -le "$2" ]] || fail "prerelease number of $1 must be between 1 and $2"
   printf '%s\n' "$number"
 }
@@ -378,7 +382,7 @@ main
 - [ ] **Step 8: Make scripts executable and run the test**
 
 Run: `chmod +x scripts/*.sh scripts/lib/*.sh scripts/tests/*.sh && bash scripts/tests/version_test.sh`
-Expected: `PASS version_test (22 assertions)`
+Expected: `PASS version_test (23 assertions)`
 
 - [ ] **Step 9: Lint and ignore the build directory**
 
@@ -2555,7 +2559,7 @@ scripts/tests/run-all.sh
 scripts/release.sh --dry-run 2>&1 | tail -2
 swift test 2>&1 | tail -3
 ```
-Expected: shellcheck silent; the test runner prints `PASS appcast_finalizer_test (5 assertions)`, `PASS dmg_test (3 assertions)`, `PASS icon_test (12 assertions)`, `PASS notarize_test (6 assertions)`, `PASS release_test (6 assertions)`, `PASS render_cask_test (7 assertions)`, `PASS version_test (22 assertions)`; the dry run ends with `==> dry run complete: ...Launchdot-...dmg`; `swift test` reports `0 failures`.
+Expected: shellcheck silent; the test runner prints `PASS appcast_finalizer_test (5 assertions)`, `PASS dmg_test (3 assertions)`, `PASS icon_test (12 assertions)`, `PASS notarize_test (6 assertions)`, `PASS release_test (6 assertions)`, `PASS render_cask_test (7 assertions)`, `PASS version_test (23 assertions)`; the dry run ends with `==> dry run complete: ...Launchdot-...dmg`; `swift test` reports `0 failures`.
 
 - [ ] **Step 4: Commit and open the PR**
 

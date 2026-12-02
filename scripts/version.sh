@@ -52,7 +52,7 @@ marketing_version() {
 }
 
 prerelease_number() {
-  local number="${1##*.}"
+  local number=$((10#${1##*.}))
   [[ "$number" -ge 1 && "$number" -le "$2" ]] || fail "prerelease number of $1 must be between 1 and $2"
   printf '%s\n' "$number"
 }
