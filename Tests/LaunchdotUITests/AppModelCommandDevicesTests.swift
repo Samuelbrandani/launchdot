@@ -185,11 +185,13 @@ final class AppModelCommandDevicesTests: XCTestCase {
         let listed = [pixel]
         let model = makeModel(provider: FakeProvider(handles: [FakeRunHandle(), FakeRunHandle()])) { _ in listed }
         await model.runSelected()
+        let firstID = try XCTUnwrap(model.sessions.sessions.first?.id)
         model.selectProject("/tmp/site")
         try await eventually { await MainActor.run { model.devices.map(\.id) == ["emulator-5554"] } }
         XCTAssertEqual(model.lastRun, PillLastRunInfo(projectName: "alpha", targetName: "dev", deviceName: "iPhone 17"))
         await model.runLast()
-        XCTAssertEqual(model.sessions.sessions.count, 2)
+        XCTAssertEqual(model.sessions.sessions.count, 1)
+        XCTAssertNotEqual(model.sessions.sessions.last?.id, firstID)
         XCTAssertEqual(model.sessions.sessions.last?.project.id, "/tmp/alpha")
         XCTAssertEqual(model.sessions.sessions.last?.device.id, "sim-1")
     }
