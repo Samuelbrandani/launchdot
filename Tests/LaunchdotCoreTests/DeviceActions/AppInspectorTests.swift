@@ -30,12 +30,46 @@ final class AppInspectorTests: XCTestCase {
         }
     }
 
+    private func ipaRunner(listing: String, plist: Data) -> ScriptedCommandRunner {
+        ScriptedCommandRunner { invocation in
+            invocation.arguments.first == "-Z1" ? .success(listing) : .success(data: plist)
+        }
+    }
+
     func testIpaIdentifierComesFromUnzippedPlist() async throws {
         let plist = try Fixture.data("Info.plist.xml")
-        let runner = ScriptedCommandRunner { _ in .success(data: plist) }
+        let listing = """
+        Payload/
+        Payload/Runner.app/
+        Payload/Runner.app/Watch/Companion.app/Info.plist
+        Payload/Runner.app/Info.plist
+        Payload/Runner.app/PlugIns/Share.appex/Info.plist
+        """
+        let runner = ipaRunner(listing: listing, plist: plist)
         let identifier = try await AppInspector(invoker: invoker(runner)).identifier(of: try artifact("/tmp/App.ipa"))
         XCTAssertEqual(identifier, "com.isalab.atende.dev")
-        XCTAssertEqual(runner.commandLines, ["unzip -p /tmp/App.ipa Payload/*.app/Info.plist"])
+        XCTAssertEqual(runner.commandLines, [
+            "unzip -Z1 /tmp/App.ipa",
+            "unzip -p /tmp/App.ipa Payload/Runner.app/Info.plist"
+        ])
+    }
+
+    func testIpaEntryWithWildcardCharactersIsEscaped() async throws {
+        let plist = try Fixture.data("Info.plist.xml")
+        let runner = ipaRunner(listing: "Payload/Runner[dev].app/Info.plist\n", plist: plist)
+        _ = try await AppInspector(invoker: invoker(runner)).identifier(of: try artifact("/tmp/App.ipa"))
+        XCTAssertEqual(runner.invocations.value.last?.arguments, ["-p", "/tmp/App.ipa", "Payload/Runner\\[dev].app/Info.plist"])
+    }
+
+    func testIpaWithoutTopLevelAppInfoPlistThrows() async throws {
+        let runner = ipaRunner(listing: "Payload/Runner.app/Watch/Companion.app/Info.plist\n", plist: Data())
+        do {
+            _ = try await AppInspector(invoker: invoker(runner)).identifier(of: try artifact("/tmp/App.ipa"))
+            XCTFail("Expected failure")
+        } catch {
+            XCTAssertEqual(error as? DeviceActionError, .malformedOutput("Info.plist"))
+        }
+        XCTAssertEqual(runner.commandLines, ["unzip -Z1 /tmp/App.ipa"])
     }
 
     func testApkPackageNameComesFromAapt2() async throws {
