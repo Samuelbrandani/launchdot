@@ -146,7 +146,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             extraProjects: preferences.value(for: CorePreferences.extraProjects),
             detectors: ProviderRouter.detectors,
             cacheURL: AppPaths.projectCache,
-            scanDepth: preferences.value(for: CorePreferences.scanDepth)
+            scanDepth: preferences.value(for: CorePreferences.scanDepth),
+            overrides: preferences.value(for: CorePreferences.projectOverrides)
         )
         self.catalog = catalog
         let model = model!
