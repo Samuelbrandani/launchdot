@@ -12,7 +12,7 @@ enum PerfGate {
 
     static func check(_ metric: PerfMetricID, measured: Double, file: StaticString = #filePath, line: UInt = #line) {
         do {
-            let verdict = try PerfBudgets.load().verdict(metric, measured: measured)
+            let verdict = try PerfBudgets.load().verdict(metric, measured: measured, runnerFactor: PerfBudgets.runnerFactor())
             print(verdict.summary)
             record(verdict)
             if !verdict.passed {

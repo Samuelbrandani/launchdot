@@ -63,16 +63,17 @@ struct PerfBudgets: Decodable {
         return found
     }
 
-    func verdict(_ id: PerfMetricID, measured: Double) throws -> PerfVerdict {
+    func verdict(_ id: PerfMetricID, measured: Double, runnerFactor: Double = 1) throws -> PerfVerdict {
         let found = try budget(for: id)
+        let factor = max(runnerFactor, 1)
         let limit: Double
         let passed: Bool
         switch found.direction {
         case .higherIsBetter:
-            limit = found.value * (1 - tolerance)
+            limit = found.value * (1 - tolerance) / factor
             passed = measured >= limit
         case .lowerIsBetter:
-            limit = found.value * (1 + tolerance)
+            limit = found.value * (1 + tolerance) * factor
             passed = measured <= limit
         }
         return PerfVerdict(metric: id, measured: measured, budget: found.value, limit: limit, unit: found.unit, passed: passed)
@@ -81,6 +82,7 @@ struct PerfBudgets: Decodable {
 
 extension PerfBudgets {
     static let environmentKey = "LAUNCHDOT_PERF_BUDGETS"
+    static let runnerFactorKey = "LAUNCHDOT_PERF_RUNNER_FACTOR"
     private static let repositoryDepthFromSourceFile = 5
     private static let relativePath = "Tools/perf-budgets.json"
 
@@ -93,6 +95,11 @@ extension PerfBudgets {
             root.deleteLastPathComponent()
         }
         return root.appendingPathComponent(relativePath)
+    }
+
+    static func runnerFactor(environment: [String: String] = ProcessInfo.processInfo.environment) -> Double {
+        guard let raw = environment[runnerFactorKey], let parsed = Double(raw), parsed >= 1 else { return 1 }
+        return parsed
     }
 
     static func load() throws -> PerfBudgets {

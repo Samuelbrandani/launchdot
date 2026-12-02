@@ -31,6 +31,23 @@ final class PerfBudgetsTests: XCTestCase {
         XCTAssertEqual(verdict.limit, 120, accuracy: 0.0001)
     }
 
+    func testRunnerFactorWidensBothDirections() throws {
+        let slow = try budgets.verdict(.processScanMilliseconds, measured: 230, runnerFactor: 2)
+        XCTAssertTrue(slow.passed)
+        XCTAssertEqual(slow.limit, 240, accuracy: 0.0001)
+        let throughput = try budgets.verdict(.logIngestionLinesPerSecond, measured: 41, runnerFactor: 2)
+        XCTAssertTrue(throughput.passed)
+        XCTAssertEqual(throughput.limit, 40, accuracy: 0.0001)
+        XCTAssertFalse(try budgets.verdict(.processScanMilliseconds, measured: 230).passed)
+    }
+
+    func testRunnerFactorIgnoresMissingInvalidAndShrinkingValues() {
+        XCTAssertEqual(PerfBudgets.runnerFactor(environment: [:]), 1)
+        XCTAssertEqual(PerfBudgets.runnerFactor(environment: [PerfBudgets.runnerFactorKey: "fast"]), 1)
+        XCTAssertEqual(PerfBudgets.runnerFactor(environment: [PerfBudgets.runnerFactorKey: "0.5"]), 1)
+        XCTAssertEqual(PerfBudgets.runnerFactor(environment: [PerfBudgets.runnerFactorKey: "2"]), 2)
+    }
+
     func testZeroBudgetAllowsOnlyZero() throws {
         let strict = PerfBudgets(
             tolerance: 0.2,
