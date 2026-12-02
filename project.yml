@@ -42,6 +42,29 @@ targets:
         ENABLE_APP_SANDBOX: NO
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    postBuildScripts:
+      - name: Embed launchdot CLI
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          CLI_SLICES=()
+          for CLI_ARCH in arm64 x86_64; do
+            CLI_SCRATCH="$DERIVED_FILE_DIR/cli-build-$CLI_ARCH"
+            env -i PATH="$PATH" HOME="$HOME" DEVELOPER_DIR="$DEVELOPER_DIR" xcrun swift build -c release --arch "$CLI_ARCH" --product launchdot --package-path "$SRCROOT" --scratch-path "$CLI_SCRATCH"
+            CLI_BIN_PATH="$(env -i PATH="$PATH" HOME="$HOME" DEVELOPER_DIR="$DEVELOPER_DIR" xcrun swift build -c release --arch "$CLI_ARCH" --product launchdot --package-path "$SRCROOT" --scratch-path "$CLI_SCRATCH" --show-bin-path)"
+            CLI_SLICES+=("$CLI_BIN_PATH/launchdot")
+          done
+          mkdir -p "$CODESIGNING_FOLDER_PATH/Contents/Helpers"
+          lipo -create "${CLI_SLICES[@]}" -output "$CODESIGNING_FOLDER_PATH/Contents/Helpers/launchdot"
+          if [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
+            TIMESTAMP_FLAG="--timestamp=none"
+            case "${EXPANDED_CODE_SIGN_IDENTITY_NAME:-$EXPANDED_CODE_SIGN_IDENTITY}" in
+              "-"|"Apple Development"*|"Mac Developer"*) ;;
+              *) TIMESTAMP_FLAG="--timestamp" ;;
+            esac
+            codesign --force --options runtime "$TIMESTAMP_FLAG" --sign "$EXPANDED_CODE_SIGN_IDENTITY" "$CODESIGNING_FOLDER_PATH/Contents/Helpers/launchdot"
+          fi
 schemes:
   Launchdot:
     build:

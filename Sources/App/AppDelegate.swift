@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var deviceMonitor: DeviceDisconnectMonitor!
     private var discoverySDK: FlutterSDK?
     private var chrome: ChromeAssembly?
+    private var control: ControlBootstrap?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         FontRegistry.registerBundled()
@@ -88,10 +89,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             runLast: { [weak self] in await self?.runLastSelection() },
             scanConfigurationChanged: { [weak self] in self?.rebuildCatalog() }
         )
+        startControlSurface()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         quitCoordinator?.reply(for: sender) ?? .terminateNow
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        control?.stop()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -100,6 +106,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func runLastSelection() async {
         await model.runLast()
+    }
+
+    private func startControlSurface() {
+        let control = ControlBootstrap(
+            model: model,
+            projects: { [unowned self] in await self.catalog.entries },
+            deviceCatalog: deviceCatalog,
+            environmentStore: environmentStore
+        )
+        control.start()
+        self.control = control
     }
 
     func rebuildCatalog() {

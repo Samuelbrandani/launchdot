@@ -39,14 +39,14 @@ final class FakeRunHandle: RunHandle, @unchecked Sendable {
 
 final class FakeProvider: Provider, @unchecked Sendable {
     let kind: ProviderKind = .flutter
-    private let handles: LockedValue<[FakeRunHandle]>
+    private let handles: LockedValue<[any RunHandle]>
 
-    init(handles: [FakeRunHandle]) {
+    init(handles: [any RunHandle]) {
         self.handles = LockedValue(handles)
     }
 
     func run(project: Project, target: Target, device: Device) async throws -> any RunHandle {
-        var next: FakeRunHandle?
+        var next: (any RunHandle)?
         handles.mutate { next = $0.removeFirst() }
         return next!
     }

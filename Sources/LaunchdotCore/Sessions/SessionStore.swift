@@ -62,7 +62,7 @@ public final class SessionStore {
     public func reloadAll(in project: Project) async {
         let targets = SessionGrouping.reloadableSessions(of: project, in: sessions)
         let tasks = targets.map { session in
-            Task { try? await self.reload(session) }
+            Task { _ = try? await self.reload(session) }
         }
         for task in tasks {
             await task.value

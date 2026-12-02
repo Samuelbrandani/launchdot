@@ -43,3 +43,28 @@ Launchdot bundles these fonts, each under the [SIL Open Font License 1.1](https:
 | JetBrains Mono | 2.304 | https://github.com/JetBrains/JetBrainsMono | Copyright 2020 The JetBrains Mono Project Authors |
 
 Checksums of the bundled files: `Tools/fonts.sha256`.
+
+## Command line and agents
+
+Install the CLI from Settings › General › Command line (links `~/.local/bin/launchdot`).
+
+```bash
+launchdot projects
+launchdot devices
+launchdot run --target dev --device "iPhone 17"
+launchdot reload
+launchdot log --lines 100
+launchdot screenshot
+launchdot link myapp://orders/42
+launchdot boot Pixel_8_API_34
+```
+
+`session` defaults to the active session, and the project is resolved from the current directory. The app is started in the background when it is not running.
+
+MCP server for coding agents:
+
+```bash
+claude mcp add launchdot -- launchdot mcp
+```
+
+Tools: `list_projects`, `list_devices`, `list_sessions`, `run`, `hot_reload`, `hot_restart`, `stop`, `read_log`, `screenshot`, `open_deep_link`, `boot_device`.
