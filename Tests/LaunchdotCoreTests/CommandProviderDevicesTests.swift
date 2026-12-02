@@ -31,6 +31,34 @@ final class CommandProviderDevicesTests: XCTestCase {
         }
     }
 
+    func testListDevicesKeepsResultsWhenAnotherSourceFails() async throws {
+        let config = CommandProviderConfig(devices: "true", run: "true")
+        let sources = [
+            DeviceSource(command: "exit 127", format: .lines, platform: .ios),
+            DeviceSource(command: "printf 'a\\tAlpha\\n'", format: .lines, platform: .web),
+        ]
+        let devices = try await CommandProvider(config: config, environment: environment)
+            .listDevices(from: sources, in: FileManager.default.temporaryDirectory)
+        XCTAssertEqual(devices.map(\.id), ["a"])
+    }
+
+    func testListDevicesThrowsFirstErrorWhenEverySourceFails() async {
+        let config = CommandProviderConfig(devices: "true", run: "true")
+        let sources = [
+            DeviceSource(command: "exit 3", format: .lines, platform: .ios),
+            DeviceSource(command: "exit 4", format: .lines, platform: .android),
+        ]
+        do {
+            _ = try await CommandProvider(config: config, environment: environment)
+                .listDevices(from: sources, in: FileManager.default.temporaryDirectory)
+            XCTFail("Expected listDevices to throw")
+        } catch let error as CommandProviderError {
+            XCTAssertEqual(error, .deviceCommandFailed(command: "exit 3", status: 3))
+        } catch {
+            XCTFail("Unexpected error \(error)")
+        }
+    }
+
     func testDevicesStreamYieldsOnceThenFinishes() async throws {
         let config = CommandProviderConfig(devices: "printf 'a\\tAlpha\\n'", devicesFormat: .lines, run: "true")
         var iterator = CommandProvider(config: config, environment: environment).devices().makeAsyncIterator()
