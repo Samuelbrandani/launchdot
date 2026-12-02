@@ -73,7 +73,7 @@ public final class MoonLayer: CALayer {
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
         let radius = max(min(size.width, size.height) / 2 - Self.rimWidth, 0)
         let newPath = MoonGeometry.litPath(illumination: newStyle.illumination, radius: radius, center: center)
-        let newColor = Self.color(for: newStyle.tone)
+        let newColor = newStyle.tone.color.cgColor
 
         withoutImplicitActions {
             lit.setAffineTransform(edge == .right ? CGAffineTransform(scaleX: -1, y: 1) : .identity)
@@ -139,13 +139,5 @@ public final class MoonLayer: CALayer {
         animation.repeatCount = .infinity
         animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         return animation
-    }
-
-    private static func color(for tone: MoonTone) -> CGColor {
-        switch tone {
-        case .wax: return Palette.wax.cgColor
-        case .moonlight: return Palette.moonlight.cgColor
-        case .eclipse: return Palette.eclipse.cgColor
-        }
     }
 }

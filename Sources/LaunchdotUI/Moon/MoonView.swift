@@ -26,7 +26,7 @@ final class MoonNSView: NSView {
         guard let moon = layer as? MoonLayer else { return }
         let style = MoonStyle.resolve(phase)
         moon.apply(style, facing: edge, animated: hasRendered)
-        moon.setPulsing(style.pulses && animationsActive)
+        moon.setPulsing(style.glowsWhileActive && animationsActive)
         hasRendered = true
     }
 }
