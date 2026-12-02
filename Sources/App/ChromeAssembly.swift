@@ -56,6 +56,7 @@ final class ChromeAssembly {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.settings.show() }
         }
+        dotPanel.show()
         visibilityCancellable = commands.chrome.$visibility.sink { [weak self] visibility in
             self?.applyDotVisibility(visibility)
         }
@@ -67,6 +68,9 @@ final class ChromeAssembly {
         if visibility.showDot {
             dotPanel.show()
         } else {
+            if model.presentation != .rest {
+                dotPanel.setPresentation(.rest)
+            }
             dotPanel.hide()
         }
     }
