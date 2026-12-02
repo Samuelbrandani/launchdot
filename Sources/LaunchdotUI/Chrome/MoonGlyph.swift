@@ -1,4 +1,4 @@
-enum MoonGlyph: Equatable {
+enum MoonGlyph: Hashable {
     case halfMoon
     case crescent
     case disc
@@ -15,5 +15,14 @@ enum MoonGlyph: Equatable {
 
     var isTemplate: Bool {
         self != .alert
+    }
+
+    var accessibilityLabel: String {
+        switch self {
+        case .halfMoon: return "Launchdot: idle"
+        case .crescent: return "Launchdot: building"
+        case .disc: return "Launchdot: running"
+        case .alert: return "Launchdot: failed"
+        }
     }
 }

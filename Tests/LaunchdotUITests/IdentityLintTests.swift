@@ -16,7 +16,7 @@ final class IdentityLintTests: XCTestCase {
         "NSColor(red:"
     ]
 
-    static let identityScopes = ["Views", "Sessions", "Log", "Processes", "Moon", "PanelView.swift"]
+    static let identityScopes = ["Views", "Sessions", "Log", "Processes", "Moon", "Chrome", "PanelView.swift"]
 
     private func swiftFiles(in scopes: [String]) throws -> [URL] {
         try scopes.flatMap { scope -> [URL] in
