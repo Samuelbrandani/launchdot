@@ -6,9 +6,12 @@ final class SocketConnection: @unchecked Sendable {
 
     private let descriptor: Int32
     private let maxMessageBytes: Int
-    private let ioQueue: DispatchQueue
+    private let readQueue: DispatchQueue
+    private let writeQueue: DispatchQueue
     private let stateLock = NSLock()
     private var closed = false
+    private var descriptorReleased = false
+    private var operationsInFlight = 0
     private var splitter = LineSplitter()
     private var pendingLines: [String] = []
     private var bytesSinceLastLine = 0
@@ -16,7 +19,14 @@ final class SocketConnection: @unchecked Sendable {
     init(descriptor: Int32, maxMessageBytes: Int = ControlLimits.maxMessageBytes) {
         self.descriptor = descriptor
         self.maxMessageBytes = maxMessageBytes
-        ioQueue = DispatchQueue(label: "launchdot.control.connection.\(descriptor)")
+        readQueue = DispatchQueue(label: "launchdot.control.connection.\(descriptor).read")
+        writeQueue = DispatchQueue(label: "launchdot.control.connection.\(descriptor).write")
+    }
+
+    deinit {
+        if !descriptorReleased {
+            Darwin.close(descriptor)
+        }
     }
 
     static func connect(to path: String, receiveTimeoutSeconds: Int) throws -> SocketConnection {
@@ -41,7 +51,36 @@ final class SocketConnection: @unchecked Sendable {
         stateLock.withLock { closed }
     }
 
+    private func beginOperation() -> Bool {
+        stateLock.withLock {
+            guard !closed else { return false }
+            operationsInFlight += 1
+            return true
+        }
+    }
+
+    private func endOperation() {
+        let shouldRelease = stateLock.withLock {
+            operationsInFlight -= 1
+            return claimDescriptorRelease()
+        }
+        if shouldRelease {
+            Darwin.close(descriptor)
+        }
+    }
+
+    private func claimDescriptorRelease() -> Bool {
+        guard closed, operationsInFlight == 0, !descriptorReleased else { return false }
+        descriptorReleased = true
+        return true
+    }
+
     func readLineBlocking() throws -> String? {
+        if !pendingLines.isEmpty {
+            return pendingLines.removeFirst()
+        }
+        guard beginOperation() else { return nil }
+        defer { endOperation() }
         while pendingLines.isEmpty {
             guard !isClosed else { return nil }
             var chunk = [UInt8](repeating: 0, count: Self.chunkSize)
@@ -69,6 +108,8 @@ final class SocketConnection: @unchecked Sendable {
     }
 
     func writeBlocking(_ line: String) throws {
+        guard beginOperation() else { throw SocketError.closed }
+        defer { endOperation() }
         let bytes = Array(line.utf8)
         var offset = 0
         while offset < bytes.count {
@@ -85,7 +126,7 @@ final class SocketConnection: @unchecked Sendable {
 
     func readLine() async throws -> String? {
         try await withCheckedThrowingContinuation { continuation in
-            ioQueue.async {
+            readQueue.async {
                 continuation.resume(with: Result { try self.readLineBlocking() })
             }
         }
@@ -93,22 +134,21 @@ final class SocketConnection: @unchecked Sendable {
 
     func write(_ line: String) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            ioQueue.async {
+            writeQueue.async {
                 continuation.resume(with: Result { try self.writeBlocking(line) })
             }
         }
     }
 
     func close() {
-        let alreadyClosed = stateLock.withLock {
-            let previous = closed
+        let shouldRelease = stateLock.withLock {
+            guard !closed else { return false }
             closed = true
-            return previous
+            Darwin.shutdown(descriptor, SHUT_RDWR)
+            return claimDescriptorRelease()
         }
-        guard !alreadyClosed else { return }
-        Darwin.shutdown(descriptor, SHUT_RDWR)
-        ioQueue.async {
-            Darwin.close(self.descriptor)
+        if shouldRelease {
+            Darwin.close(descriptor)
         }
     }
 }

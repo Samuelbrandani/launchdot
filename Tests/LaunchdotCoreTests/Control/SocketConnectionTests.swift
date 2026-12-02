@@ -78,10 +78,11 @@ final class SocketConnectionTests: XCTestCase {
     }
 
     func testReceiveTimeoutThrows() throws {
-        let (reader, _) = try makePair(readerTimeoutSeconds: 1)
+        let (reader, writer) = try makePair(readerTimeoutSeconds: 1)
         XCTAssertThrowsError(try reader.readLineBlocking()) {
             XCTAssertEqual($0 as? SocketError, .timedOut)
         }
+        writer.close()
     }
 
     func testWriteAfterCloseThrows() throws {
@@ -90,5 +91,48 @@ final class SocketConnectionTests: XCTestCase {
         XCTAssertThrowsError(try writer.writeBlocking("x\n")) {
             XCTAssertEqual($0 as? SocketError, .closed)
         }
+    }
+
+    private func isDescriptorOpen(_ descriptor: Int32) -> Bool {
+        fcntl(descriptor, F_GETFD) != -1
+    }
+
+    func testWriteProceedsWhileReadIsPendingOnSameConnection() async throws {
+        let (local, peer) = try makePair(readerTimeoutSeconds: 3)
+        let pendingRead = Task { try await local.readLine() }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        let started = Date()
+        try await local.write("ping\n")
+        XCTAssertLessThan(Date().timeIntervalSince(started), 1)
+        let forwarded = try await peer.readLine()
+        XCTAssertEqual(forwarded, "ping")
+        try await peer.write("pong\n")
+        let received = try await pendingRead.value
+        XCTAssertEqual(received, "pong")
+    }
+
+    func testCloseUnblocksPendingReadAndReleasesDescriptor() async throws {
+        var descriptors: [Int32] = [0, 0]
+        XCTAssertEqual(socketpair(AF_UNIX, SOCK_STREAM, 0, &descriptors), 0)
+        let connection = SocketConnection(descriptor: descriptors[0])
+        let peer = SocketConnection(descriptor: descriptors[1])
+        let pendingRead = Task { try await connection.readLine() }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        connection.close()
+        let received = try await pendingRead.value
+        XCTAssertNil(received)
+        XCTAssertFalse(isDescriptorOpen(descriptors[0]))
+        peer.close()
+    }
+
+    func testDroppedConnectionReleasesDescriptor() throws {
+        var descriptors: [Int32] = [0, 0]
+        XCTAssertEqual(socketpair(AF_UNIX, SOCK_STREAM, 0, &descriptors), 0)
+        var connection: SocketConnection? = SocketConnection(descriptor: descriptors[0])
+        XCTAssertNotNil(connection)
+        XCTAssertTrue(isDescriptorOpen(descriptors[0]))
+        connection = nil
+        XCTAssertFalse(isDescriptorOpen(descriptors[0]))
+        Darwin.close(descriptors[1])
     }
 }
