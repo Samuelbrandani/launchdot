@@ -4,6 +4,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case general
     case projects
     case display
+    case shortcuts
 
     var id: String { rawValue }
 
@@ -12,6 +13,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: "General"
         case .projects: "Projects"
         case .display: "Display"
+        case .shortcuts: "Shortcuts"
         }
     }
 
@@ -20,6 +22,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: "gearshape"
         case .projects: "folder"
         case .display: "display"
+        case .shortcuts: "keyboard"
         }
     }
 }
@@ -45,6 +48,7 @@ struct SettingsView: View {
         case .general: GeneralSettingsView(dependencies: dependencies)
         case .projects: ProjectsSettingsView(dependencies: dependencies)
         case .display: DisplaySettingsView(model: dependencies.model)
+        case .shortcuts: ShortcutsSettingsView(dependencies: dependencies)
         }
     }
 }
