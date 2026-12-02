@@ -1,5 +1,7 @@
 # Launchdot
 
+<p align="center"><img src="docs/assets/readme-hero.png" alt="The four moon phases of Launchdot and the half moon on the edge of the screen" width="100%"></p>
+
 Run your app without opening an IDE.
 
 Launchdot is a dot pinned to the edge of your Mac screen that manages your project's runs, emulators and processes: pick a device, press play, hot reload. Built for developers who live in the terminal and coding agents, and only keep an IDE open for the play button.
@@ -10,6 +12,32 @@ Launchdot is a dot pinned to the edge of your Mac screen that manages your proje
 - CLI and MCP server so coding agents can run, reload and read logs.
 
 Status: in development. See [the design spec](docs/specs/2026-12-01-launchdot-design.md) and [the roadmap](docs/superpowers/plans/2026-12-01-roadmap.md).
+
+## Identity
+
+The dot cut by the screen edge is a half moon: the screen edge is the terminator. The boards live in [`Design/identity/`](Design/identity/): `Main.html` (brand sheet), `Mark.html` (mark, app icon, small sizes), `Product.html` (the dot in use).
+
+| State | Phase | Drawing |
+|---|---|---|
+| Idle | New moon | `#141722` disc, `#3A3F4D` rim |
+| Building | Waxing crescent | `#F2B544` crescent that fills with build progress |
+| Running | Full moon | `#ECEAE4` disc, two `#CFC9BC` craters |
+| Failed | Blood moon | `#B8322F` disc, `#E5484D` rim, one `#8E2523` crater |
+
+| Token | Value |
+|---|---|
+| Night | `#08090D` |
+| Moonlight | `#ECEAE4` |
+| Wax | `#F2B544` |
+| Eclipse | `#B8322F` |
+| Muted text | `#8B8E98` |
+| Pill / panel surface | `#161A1F` at 96% / 97%, border `#2E343C` |
+
+Type: Space Grotesk (display, wordmark `launchdot` in 500), Inter (interface), JetBrains Mono (logs, metrics). Tokens live in `Sources/LaunchdotUI/Theme/`; the dot and panel views contain no color, size or font literals (`IdentityLintTests`).
+
+Motion: Core Animation and SwiftUI springs from typed tokens (`Theme/Motion.swift`). Nothing moves at rest: the only repeating animation is the halo breath (4 s) while a build runs on a visible display. With Reduce Motion on, everything becomes a crossfade or an instant change.
+
+Assets: `scripts/render-assets.sh` renders the app icon (`Design/AppIcon.svg`, `Design/AppIcon-small.svg` for 64 px and below), the DMG background and this README's hero.
 
 ## Development
 

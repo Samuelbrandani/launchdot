@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400">
+  <defs>
+    <radialGradient id="sky" cx="1280" cy="200" r="1295.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#141824"/>
+      <stop offset="0.62" stop-color="#08090D"/>
+      <stop offset="1" stop-color="#08090D"/>
+    </radialGradient>
+    <radialGradient id="halo" cx="1280" cy="200" r="227" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#E9E4D8" stop-opacity="0.18"/>
+      <stop offset="0.57" stop-color="#E9E4D8" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#E9E4D8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lit" cx="1241.6" cy="148.8" r="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FBF9F4"/>
+      <stop offset="0.6" stop-color="#E4DFD3"/>
+      <stop offset="1" stop-color="#BDB7AA"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="400" fill="url(#sky)"/>
+  <circle cx="180" cy="90" r="1.5" fill="#8B8E98"/>
+  <circle cx="620" cy="330" r="1" fill="#8B8E98"/>
+  <circle cx="90" cy="300" r="1" fill="#5A5E6A"/>
+  <circle cx="760" cy="70" r="1" fill="#5A5E6A"/>
+  <circle cx="1280" cy="200" r="227" fill="url(#halo)" opacity="0.7"/>
+  <path d="M1280 40 A160 160 0 0 0 1280 360 Z" fill="url(#lit)"/>
+  <circle cx="1224.3" cy="144.3" r="23.7" fill="#CFC9BC" opacity="0.55"/>
+  <circle cx="1196.5" cy="241.7" r="15.3" fill="#CFC9BC" opacity="0.5"/>
+  <circle cx="1259.1" cy="297.4" r="9.7" fill="#CFC9BC" opacity="0.45"/>
+  <circle cx="1168.7" cy="179.1" r="7" fill="#CFC9BC" opacity="0.45"/>
+  <g transform="translate(96 164)">
+    <circle cx="36" cy="36" r="34" fill="#141722" stroke="#3A3F4D" stroke-width="2"/>
+  </g>
+  <g transform="translate(200 164)">
+    <circle cx="36" cy="36" r="34" fill="#141722"/>
+    <path d="M36 2 A34 34 0 0 1 36 70 A18 34 0 0 0 36 2 Z" fill="#F2B544"/>
+  </g>
+  <g transform="translate(304 164)">
+    <circle cx="36" cy="36" r="34" fill="#ECEAE4"/>
+    <circle cx="26" cy="26" r="6" fill="#CFC9BC" opacity="0.6"/>
+    <circle cx="44" cy="48" r="4" fill="#CFC9BC" opacity="0.6"/>
+  </g>
+  <g transform="translate(408 164)">
+    <circle cx="36" cy="36" r="34" fill="#B8322F"/>
+    <circle cx="36" cy="36" r="34" fill="none" stroke="#E5484D" stroke-width="2"/>
+    <circle cx="26" cy="26" r="6" fill="#8E2523" opacity="0.7"/>
+  </g>
+</svg>

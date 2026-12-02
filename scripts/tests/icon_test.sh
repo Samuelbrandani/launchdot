@@ -8,10 +8,10 @@ ROOT="$(cd "$SCRIPTS/.." && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-xmllint --noout "$ROOT/Design/AppIcon.svg" "$ROOT/Design/AppIcon-small.svg" "$ROOT/Design/dmg-background.svg"
+xmllint --noout "$ROOT/Design/AppIcon.svg" "$ROOT/Design/AppIcon-small.svg" "$ROOT/Design/dmg-background.svg" "$ROOT/Design/readme-hero.svg"
 ASSERTIONS=$((ASSERTIONS + 1))
 
-"$SCRIPTS/render-assets.sh" "$WORK/appiconset" "$WORK/dmg-background.png"
+"$SCRIPTS/render-assets.sh" "$WORK/appiconset" "$WORK/dmg-background.png" "$WORK/readme-hero.png"
 
 width_of() {
   sips -g pixelWidth "$1" | awk '/pixelWidth/ {print $2}'
@@ -35,5 +35,6 @@ rsvg-convert --width 128 --height 128 "$ROOT/Design/AppIcon.svg" --output "$WORK
 assert_eq "$(shasum -a 256 < "$WORK/small-16.png")" "$(shasum -a 256 < "$WORK/appiconset/icon_16x16.png")" "16 px uses the small tile"
 assert_eq "$(shasum -a 256 < "$WORK/small-64.png")" "$(shasum -a 256 < "$WORK/appiconset/icon_32x32@2x.png")" "64 px uses the small tile"
 assert_eq "$(shasum -a 256 < "$WORK/full-128.png")" "$(shasum -a 256 < "$WORK/appiconset/icon_128x128.png")" "128 px uses the full icon"
+assert_eq "1280" "$(width_of "$WORK/readme-hero.png")" "readme hero width"
 
 finish icon_test

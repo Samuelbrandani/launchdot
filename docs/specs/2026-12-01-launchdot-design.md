@@ -34,7 +34,7 @@ A borderless, non-activating floating panel on a screen edge (right by default, 
 
 | State | Look |
 |---|---|
-| Rest | 22 px dot, half hidden past the screen edge. Color = aggregate status of sessions. Badge with session count when more than one (`●2`). |
+| Rest | 30 px dot, half hidden past the screen edge. Color = aggregate status of sessions. Badge with session count when more than one (`●2`). |
 | Hover | Expands into a pill: status dot, `target · device` of the active session, buttons hot reload ⚡, hot restart ⟳, stop ■. Last reload time shown after a reload (`⚡ 312ms`). When there is no session, the pill shows ▶ with the last used project/target/device. |
 | Click on the pill label | Opens the full panel. |
 | Drag | Moves the dot vertically along the edge, or to the other edge. Position persists per display. |
@@ -72,6 +72,8 @@ Sections, top to bottom:
 
 Footer: settings, diagnostics, quit.
 
+The panel floats 24 px from the screen edge, 360 px wide, radius 18, on the `#161A1F` surface at 97% with a `#2E343C` border and a `0 24 60` shadow. A header shows the selected project (Space Grotesk 600) and the session count. The pill is 52 px tall, radius 26 on its inner side, with 36 px controls.
+
 ### 3.3 Global shortcut
 
 Configurable global shortcut (default `⌥⌘L`) opens the panel. Secondary shortcuts (unassigned by default, configurable): hot reload active session, hot restart active session, run last.
@@ -90,7 +92,7 @@ macOS notifications for: build finished (when the panel is closed), build failed
 
 ### 3.7 Visual identity
 
-Reference canvas: https://claude.ai/artifact/Rbxkmu8uRAhrguRoTAuWxS
+Reference boards: `Design/identity/Main.html` (brand sheet), `Design/identity/Mark.html` (mark, app icon, small sizes), `Design/identity/Product.html` (the dot in use).
 
 - Concept: the dot cut by the screen edge is a half moon; the screen edge is the terminator.
 - Mark: one circle cut vertically through its center, flat moonlight fill, no outline. Wordmark `launchdot` in Space Grotesk 500, followed by the half moon.
@@ -98,6 +100,8 @@ Reference canvas: https://claude.ai/artifact/Rbxkmu8uRAhrguRoTAuWxS
 - Palette: Night `#08090D`, Moonlight `#ECEAE4`, Wax `#F2B544`, Eclipse `#B8322F`, muted text `#8B8E98`.
 - Type: Space Grotesk (display), Inter (interface), JetBrains Mono (logs, IDs).
 - App icon: night-sky squircle, moon rising from its right edge, two craters, three stars. Menu bar icon: the half moon alone as a template image.
+- Phases in detail: idle `#141722` with a `#3A3F4D` rim; building a Wax crescent that fills with build progress; running flat Moonlight with two `#CFC9BC` craters; failed `#B8322F` with a `#E5484D` rim and one `#8E2523` crater.
+- Motion: phase changes morph in Core Animation; a failure pulses once; the halo breathes (opacity .55 ↔ .85, 4 s, ease-in-out) only while building on a visible display; hover expands with a spring that settles within 150 ms. Reduce Motion turns every animation into a crossfade or an instant change.
 
 ## 4. Architecture
 
