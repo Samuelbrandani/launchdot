@@ -76,4 +76,16 @@ final class ProcessCommandRunnerTests: XCTestCase {
         let exit = await running.exitCode(within: .seconds(3))
         XCTAssertEqual(exit, 4)
     }
+
+    func testExitCodeReturnsPromptlyWhenCallerIsCancelled() async throws {
+        let running = try runner.start(CommandInvocation(executable: shell, arguments: ["-c", "sleep 30"]))
+        defer { running.terminate() }
+        let waiter = Task { await running.exitCode(within: .seconds(30)) }
+        try await Task.sleep(for: .milliseconds(100))
+        let started = ContinuousClock.now
+        waiter.cancel()
+        let exit = await waiter.value
+        XCTAssertNil(exit)
+        XCTAssertLessThan(ContinuousClock.now - started, .seconds(1))
+    }
 }

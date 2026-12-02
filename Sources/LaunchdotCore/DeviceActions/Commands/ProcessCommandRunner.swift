@@ -156,7 +156,11 @@ private final class ProcessRunningCommand: RunningCommand, @unchecked Sendable {
         let deadline = ContinuousClock.now + timeout
         while process.isRunning {
             if ContinuousClock.now >= deadline { return nil }
-            try? await Task.sleep(for: Self.pollInterval)
+            do {
+                try await Task.sleep(for: Self.pollInterval)
+            } catch {
+                return process.isRunning ? nil : process.terminationStatus
+            }
         }
         return process.terminationStatus
     }
