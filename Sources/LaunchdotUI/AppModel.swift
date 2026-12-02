@@ -130,18 +130,27 @@ public final class AppModel {
         await start(choice)
     }
 
+    public var canRunLast: Bool {
+        storedLastChoice != nil || resolvedChoice != nil
+    }
+
     public func runLast() async {
+        guard let choice = storedLastChoice else {
+            await runSelected()
+            return
+        }
+        await start(choice)
+    }
+
+    private var storedLastChoice: RunChoice? {
         guard
             let projectID = preferences.value(for: DotPreferences.lastProjectID),
             let option = projects.first(where: { $0.id == projectID }),
             let stored = preferences.value(for: CorePreferences.lastSelection)[projectID],
             let target = option.targets.first(where: { $0.name == stored.targetName }),
             let device = devices.first(where: { $0.id == stored.deviceId })
-        else {
-            await runSelected()
-            return
-        }
-        await start(RunChoice(project: option.project, target: target, device: device))
+        else { return nil }
+        return RunChoice(project: option.project, target: target, device: device)
     }
 
     public func reloadActive() async {

@@ -10,7 +10,7 @@
 
 **Spec:** `docs/specs/2026-12-01-launchdot-design.md` §11.1 (budgets), §11.10 (measuring), §12 (CI). Contract: `2026-12-01-interfaces.md` section "Plan 11".
 
-**Prerequisites:** Plans 01–08 and 10 are merged (execution order 01 → 02 → (03, 04, 09) → 05 → 07 → 06 → 08 → 10 → 11 → 12). The edits below are anchored on that code:
+**Prerequisites:** Plans 01–08 and 10 are merged (execution order 01 → 02 → (03, 04, 09) → 05 → 07 → 06 → 10 → 08 → 11 → 12). The edits below are anchored on that code:
 - Task 3: Plan 01's `FlutterRunHandle.send(_:)`, Plan 05's `SessionStore` event pump, Plan 08's `SessionStore.reload/restart` (returning `@discardableResult Duration`).
 - Task 4: Plan 02's `ShellEnvironmentCapture.capture(shell:timeout:)` and `ProjectCatalog.scan()`, Plan 07's `ProcessScanner.scan(includePorts:sessionRoots:)`.
 - Task 5: Plan 04's `DotPanelController` and the `AppDelegate` composition root as Plans 05, 07, 06, 08 and 10 leave it.

@@ -10,7 +10,7 @@
 
 **Spec:** `docs/specs/2026-12-01-launchdot-design.md` §8, §11.9 (device actions from §6 through plan 06).
 
-**Depends on:** Plan 01 (model, `SessionStore`, `LineSplitter`, test helpers `LockedValue`/`eventually`/`FakeRunHandle`/`FakeProvider`), Plan 02 (`DetectedProject`, `ProjectCatalog`, `PreferencesStore`, `LastSelection`, `EnvironmentStore`, `ConfigLoader`), Plan 03 (`DeviceCatalog`, `DeviceState`, `FlutterSDK`, `DiscoveryInterest`), Plan 04 (`LaunchdotUI`, `AppModel`, the `AppDelegate` composition root, `project.yml`), Plan 05 (`SessionLog.totalLineCount`, the batching `SessionStore`, `QuitCoordinator` in the delegate), Plan 06 (`DeviceAction`, `DeviceActionRunner`, `DeviceActionResult`, `AppModel.devicePanel`, `DevicesPanelModel.toolbox`, the delegate's `deviceCatalog`), Plan 09 (`CommandProvider.provider(forRoot:block:environment:)`). Execution order: 01 → 02 → (03, 04, 09) → 05 → 07 → 06 → 08; every dependency has landed when this plan starts. Edits to earlier plans' files are exact before/after diffs (Tasks 7, 8, 15).
+**Depends on:** Plan 01 (model, `SessionStore`, `LineSplitter`, test helpers `LockedValue`/`eventually`/`FakeRunHandle`/`FakeProvider`), Plan 02 (`DetectedProject`, `ProjectCatalog`, `PreferencesStore`, `LastSelection`, `EnvironmentStore`, `ConfigLoader`), Plan 03 (`DeviceCatalog`, `DeviceState`, `FlutterSDK`, `DiscoveryInterest`), Plan 04 (`LaunchdotUI`, `AppModel`, the `AppDelegate` composition root, `project.yml`), Plan 05 (`SessionLog.totalLineCount`, the batching `SessionStore`, `QuitCoordinator` in the delegate), Plan 06 (`DeviceAction`, `DeviceActionRunner`, `DeviceActionResult`, `AppModel.devicePanel`, `DevicesPanelModel.toolbox`, the delegate's `deviceCatalog`), Plan 09 (`CommandProvider.provider(forRoot:block:environment:)`). Execution order: 01 → 02 → (03, 04, 09) → 05 → 07 → 06 → 10 → 08; every dependency has landed when this plan starts. Plan 10 landed first and already carries Task 9 (`CLIInstaller`) and Task 14 (`CLIInstallSection`), and it replaced `dotPanel.show()` in `AppDelegate` with `chrome = ChromeAssembly(...)`; Tasks 9, 14 and 15 say how to proceed. Edits to earlier plans' files are exact before/after diffs (Tasks 7, 8, 15).
 
 **APIs of other plans used here (as those plans write them):**
 - `Device.init(id:name:platform:kind:state:)` (Plan 03 adds `state`). Only `ControlFixtures.device` (Task 2) and `ControlBootstrap` (Task 15) construct it.
@@ -3263,6 +3263,8 @@ git commit -m "feat(control): add live control handler over sessions and device 
 
 ### Task 9: CLIInstaller
 
+> **Already landed by Plan 10.** Plan 10's branch (`plan/10-shortcuts-menubar-settings`) committed `Sources/LaunchdotCore/Control/CLIInstaller.swift` and `Tests/LaunchdotCoreTests/Control/CLIInstallerTests.swift` with exactly the code below (commit `feat(control): add CLI installer that links the helper into ~/.local/bin`). Do not re-create them: confirm both files exist and match, run `swift test --filter CLIInstallerTests`, and skip the commit step.
+
 Installs a symlink `~/.local/bin/launchdot` pointing at the helper embedded in the app (`Contents/Helpers/launchdot`). It replaces its own or any stale symlink, never overwrites a regular file, and uninstall only removes a link that points at this app's helper.
 
 **Files:**
@@ -4910,6 +4912,8 @@ git commit -m "feat(cli): add launchdot subcommands and the stdio MCP server"
 
 ### Task 14: Settings section to install the CLI
 
+> **Already landed by Plan 10.** `Sources/LaunchdotUI/Settings/CLIInstallSection.swift` exists with exactly the code below, and Plan 10's General tab already mounts it as `CLIInstallSection(installer: .standard(), searchPath:)`. Do not re-create it: confirm the file matches and skip the commit step.
+
 Needs Plan 04's `LaunchdotUI` target. This task only creates the view; it edits no file of another plan. The Settings window does not exist yet (Plan 10 runs after this plan), so nothing mounts the view here: Plan 10 places it in its General tab as `CLIInstallSection(installer: .standard(), searchPath:)`, passing the `PATH` value of Plan 02's `EnvironmentStore.current()`. The logic it calls is the tested `CLIInstaller` (Task 9).
 
 **Files:**
@@ -5138,34 +5142,36 @@ final class ControlBootstrap {
 
 - [ ] **Step 2: Start and stop it from the app delegate**
 
-In `Sources/App/AppDelegate.swift`, the state after Plans 04, 05, 07 and 06. Add the stored property. Before:
+In `Sources/App/AppDelegate.swift`, the state after Plans 04, 05, 07, 06 and 10. Plan 10 replaced Plan 04's `dotPanel.show()` with the `chrome = ChromeAssembly(...)` call (the assembly shows the dot itself) and added the `chrome` property. Add the stored property. Before:
 
 ```swift
-    private var deviceMonitor: DeviceDisconnectMonitor!
     private var discoverySDK: FlutterSDK?
+    private var chrome: ChromeAssembly?
 ```
 
 After:
 
 ```swift
-    private var deviceMonitor: DeviceDisconnectMonitor!
     private var discoverySDK: FlutterSDK?
+    private var chrome: ChromeAssembly?
     private var control: ControlBootstrap?
 ```
 
-Start the server as the last statement of `applicationDidFinishLaunching`. Before:
+Start the server as the last statement of `applicationDidFinishLaunching`, right after Plan 10's `ChromeAssembly`. Before:
 
 ```swift
-        rebuildCatalog()
-        dotPanel.show()
+            runLast: { [weak self] in await self?.runLastSelection() },
+            scanConfigurationChanged: { [weak self] in self?.rebuildCatalog() }
+        )
     }
 ```
 
 After:
 
 ```swift
-        rebuildCatalog()
-        dotPanel.show()
+            runLast: { [weak self] in await self?.runLastSelection() },
+            scanConfigurationChanged: { [weak self] in self?.rebuildCatalog() }
+        )
         startControlSurface()
     }
 ```
