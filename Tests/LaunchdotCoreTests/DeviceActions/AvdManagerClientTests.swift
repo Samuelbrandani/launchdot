@@ -8,10 +8,32 @@ final class AvdManagerClientTests: XCTestCase {
 
     func testListAvds() async throws {
         let text = try Fixture.text("avdmanager-list-avd.txt")
-        let runner = ScriptedCommandRunner { _ in .success(text) }
+        let runner = ScriptedCommandRunner { invocation in
+            invocation.executable.lastPathComponent == "emulator" ? .success("Pixel_8_API_34\nPixel_Tablet_API_35\n") : .success(text)
+        }
         let avds = try await makeClient(runner).avds()
-        XCTAssertEqual(avds.count, 2)
-        XCTAssertEqual(runner.commandLines, ["avdmanager list avd"])
+        XCTAssertEqual(avds.map(\.name), ["Pixel_8_API_34", "Pixel_Tablet_API_35"])
+        XCTAssertEqual(avds.first?.deviceProfile, "pixel_8")
+        XCTAssertEqual(runner.commandLines, ["emulator -list-avds", "avdmanager list avd"])
+    }
+
+    func testListAvdsFallsBackToTheEmulatorWhenAvdmanagerNeedsANewerJDK() async throws {
+        let runner = ScriptedCommandRunner { invocation in
+            invocation.executable.lastPathComponent == "emulator"
+                ? .success("INFO    | Storing crashdata in: /tmp/android/emu-crash.db\nflutter_emulator\n")
+                : .failure(1, "This tool requires JDK 17 or later. Your version was detected as 11.0.19.")
+        }
+        let avds = try await makeClient(runner).avds()
+        XCTAssertEqual(avds, [AvdInfo(name: "flutter_emulator")])
+    }
+
+    func testListAvdsKeepsAvdmanagerResultsWhenTheEmulatorIsMissing() async throws {
+        let text = try Fixture.text("avdmanager-list-avd.txt")
+        let runner = ScriptedCommandRunner { invocation in
+            invocation.executable.lastPathComponent == "emulator" ? .failure(127, "not found") : .success(text)
+        }
+        let avds = try await makeClient(runner).avds()
+        XCTAssertEqual(avds.map(\.name), ["Pixel_8_API_34", "Pixel_Tablet_API_35"])
     }
 
     func testListSystemImagesAndProfiles() async throws {

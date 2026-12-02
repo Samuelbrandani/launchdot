@@ -73,6 +73,7 @@ final class DeviceInventoryTests: XCTestCase {
             switch invocation.commandLine {
             case "xcrun simctl list -j devices available": return .success(devices)
             case "adb devices -l": return .success(adbList)
+            case "emulator -list-avds": return .success("Pixel_8_API_34\nPixel_Tablet_API_35\n")
             case "avdmanager list avd": return .success(avdList)
             case "adb -s emulator-5554 emu avd name": return .success(avdName)
             default: return .failure(1, "unexpected \(invocation.commandLine)")
@@ -87,6 +88,7 @@ final class DeviceInventoryTests: XCTestCase {
         XCTAssertEqual(Set(runner.commandLines), [
             "xcrun simctl list -j devices available",
             "adb devices -l",
+            "emulator -list-avds",
             "avdmanager list avd",
             "adb -s emulator-5554 emu avd name"
         ])
