@@ -41,13 +41,14 @@ Board decisions, applied wherever the boards disagree with each other or with th
 | Panel 24 px away from the edge (Product) vs flush (Plan 04) | 24 px gap. Task 11 updates the spec. |
 | Run button accent Moonlight (Product default) vs Wax (code) | Moonlight primary button with Night text. |
 | Spec §3.7 links an external artifact | Points to `Design/identity/` (Task 11). |
+| Panel title 600 (Product) vs no 600 face in the pinned archive | 700, the bundled Space Grotesk Bold. Task 11 updates the spec. |
 
 Mismatches found (file → what the identity says):
 
 | Area | Current | Identity | Task |
 |---|---|---|---|
 | `Theme/Palette.swift` | Five colors only | Adds new moon fill `#141722`, rim `#3A3F4D`, crater `#CFC9BC`, blood rim `#E5484D`, blood crater `#8E2523`, halo `#E9E4D8`, lit gradient stops, faint star `#5A5E6A`, line `#2A2E3A`, surfaces `#161A1F` (pill .96 / panel .97), border `#2E343C`, control `#262C34`, field border `#333A43`, row `#1F242B` | 1 |
-| `Theme/Typography.swift`, `Resources/Fonts` | Ad hoc sizes per view; Space Grotesk 600 not bundled | Panel title Space Grotesk 600 17, pill title Inter 600 15, metrics JetBrains Mono 13/12, labels Inter 12, button Inter 600 15 | 1 |
+| `Theme/Typography.swift`, `Resources/Fonts` | Ad hoc sizes per view | Panel title Space Grotesk 700 17, pill title Inter 600 15, metrics JetBrains Mono 13/12, labels Inter 12, button Inter 600 15 | 1 |
 | Shadows, radii | None on pill or panel; panel radius 14, pill radius = height/2 | Pill `0 12 32 rgba(0,0,0,.45)` radius 26; panel `0 24 60 rgba(0,0,0,.5)` radius 18; controls radius 10; fields 9; Run 11; rows 10 | 1, 6, 7, 8 |
 | `RunSession` / `MoonPhase` | `RunEvent.progress(String)` has no number; waxing is always `progress: nil` | "Waxing · fills with progress" | 2 |
 | `Moon/MoonStyle.swift` | Disk Night + muted 1 pt rim on every phase; indeterminate crescent 0.3; no craters | Idle `#141722` + `#3A3F4D` rim; Building dark disk, no rim, crescent `A18 34` = 0.235; Running flat Moonlight + two `#CFC9BC` craters at .6; Failed `#B8322F` + `#E5484D` rim + one `#8E2523` crater at .7 | 3 |
@@ -57,7 +58,7 @@ Mismatches found (file → what the identity says):
 | `Views/PillView.swift` | Night fill, muted .25 border on all sides, 28 px round hover-only buttons, 12 pt icons, Wax run tint | `#161A1F` .96, `#2E343C` border with no border on the screen side, 36 px `#262C34` radius-10 buttons, 16–18 pt icons, padding 16/18, gap 12, press feedback | 7 |
 | `Views/RestDotView.swift` | 12 px round badge, mono 8 bold | Capsule 18 high, padding 7, Moonlight fill, Night Inter 600 12 | 7 |
 | `Views/DotContentView.swift` | `.easeOut(0.15)` and fixed scales | Springs from tokens, reduce-motion fades | 7 |
-| `PanelView.swift`, `Views/RunSectionView.swift` | Night fill, radius 14, padding 16, spacing 20, no header, horizontal 30 px pickers, Wax 34 px Run | `#161A1F` .97, radius 18, padding 18, gap 14, header (Space Grotesk 600 17 + "N sessions"), stacked label + 36 px field, Target/Device in two columns, Moonlight 44 px Run | 8 |
+| `PanelView.swift`, `Views/RunSectionView.swift` | Night fill, radius 14, padding 16, spacing 20, no header, horizontal 30 px pickers, Wax 34 px Run | `#161A1F` .97, radius 18, padding 18, gap 14, header (Space Grotesk 700 17 + "N sessions"), stacked label + 36 px field, Target/Device in two columns, Moonlight 44 px Run | 8 |
 | `Sessions/*` | `SessionPalette` duplicates hex values; `SessionStatusGlyph` has its own crescent math; `.system` fonts and `.secondary`; no insert/remove motion | Palette tokens; glyph from `MoonStyle`/`MoonGeometry`; rows `#1F242B` radius 10 padding 10/12, uptime mono 12, "building" in Wax; spring insert/remove | 8 |
 | `Log/*`, `Processes/*` | Hard-coded eclipse in `LogTextView`; `.system` fonts; `.secondary` | Palette and type tokens | 8 |
 | `Chrome/MoonStatusImage.swift` | Idle glyph is an outlined circle with the left half filled; eclipse hard-coded; image rebuilt on every phase change | The half moon alone (flat semicircle, no outline) as a template image; Palette tokens; images cached per glyph | 9 |
@@ -72,7 +73,7 @@ Mismatches found (file → what the identity says):
 
 | Intent | Full motion | Reduce motion | Where |
 |---|---|---|---|
-| Rest → pill (hover) | Spring `expand` (0.09 s, no bounce, settles ≤ 150 ms) | Crossfade 0.14 s | `DotContentView` |
+| Rest → pill (hover) | Spring `expand` (0.06 s, no bounce, settles ≤ 150 ms) | Crossfade 0.14 s | `DotContentView` |
 | Pill → rest | Spring `collapse` (0.10 s) | Crossfade | `DotContentView` |
 | Panel open / close | Spring `panelOpen` (0.26 s, bounce 0.14) / `panelClose` (0.16 s), scale 0.96 from the pill side + fade | Crossfade | `DotContentView` |
 | Button press | Scale 0.92 + brightness, curve `press` 0.08 s | Brightness only, instant | `ChromeButtonStyle` |
@@ -116,14 +117,12 @@ extension AppModel { public var reduceMotion: Bool; public private(set) var pres
 
 ### Task 1: Identity palette, elevation and text style tokens
 
-Every color, radius, shadow and type style from the three boards becomes a typed token. Nothing renders differently yet. Space Grotesk 600 (the panel title on the Product board) is not bundled, so this task extracts it from the pinned archive.
+Every color, radius, shadow and type style from the three boards becomes a typed token. Nothing renders differently yet. The Product board sets the panel title in Space Grotesk 600, but the pinned archive has no 600 face, so the panel title uses the bundled Bold (700).
 
 **Files:**
 - Modify: `Sources/LaunchdotUI/Theme/Palette.swift`
 - Create: `Sources/LaunchdotUI/Theme/Elevation.swift`
 - Modify: `Sources/LaunchdotUI/Theme/Typography.swift`
-- Create: `Sources/App/Resources/Fonts/SpaceGrotesk-SemiBold.ttf`
-- Modify: `Tools/fonts.sha256`
 - Modify: `Tests/LaunchdotUITests/PaletteTests.swift`
 - Test: `Tests/LaunchdotUITests/TextStyleTests.swift`
 
@@ -190,10 +189,10 @@ import XCTest
 @testable import LaunchdotUI
 
 final class TextStyleTests: XCTestCase {
-    func testPanelTitleIsSpaceGroteskSemibold17() {
+    func testPanelTitleIsSpaceGroteskBold17() {
         XCTAssertEqual(TextStyle.panelTitle.family, .display)
         XCTAssertEqual(TextStyle.panelTitle.size, 17)
-        XCTAssertEqual(TextStyle.panelTitle.weight, .semibold)
+        XCTAssertEqual(TextStyle.panelTitle.weight, .bold)
     }
 
     func testPillTitleIsInterSemibold15() {
@@ -214,15 +213,6 @@ final class TextStyleTests: XCTestCase {
             XCTAssertEqual(style.family, .mono)
         }
     }
-
-    func testSpaceGroteskSemiBoldIsBundled() {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let font = root.appendingPathComponent("Sources/App/Resources/Fonts/SpaceGrotesk-SemiBold.ttf")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: font.path))
-    }
 }
 ```
 
@@ -231,20 +221,17 @@ final class TextStyleTests: XCTestCase {
 Run: `swift test --filter PaletteTests` and `swift test --filter TextStyleTests`
 Expected: build failure, `cannot find 'MoonPalette' in scope` and `cannot find 'TextStyle' in scope`.
 
-- [ ] **Step 3: Bundle Space Grotesk SemiBold from the pinned archive**
+- [ ] **Step 3: Confirm the pinned archive has no Space Grotesk 600 face**
 
 ```bash
 mkdir -p build/fonts
 test -f build/fonts/SpaceGrotesk-2.0.0.zip || curl -fsSL -o build/fonts/SpaceGrotesk-2.0.0.zip https://github.com/floriankarsten/space-grotesk/releases/download/2.0.0/SpaceGrotesk-2.0.0.zip
 grep ' build/fonts/SpaceGrotesk-2.0.0.zip' Tools/fonts.sha256 | shasum -a 256 -c -
-unzip -l build/fonts/SpaceGrotesk-2.0.0.zip | grep 'SpaceGrotesk-2.0.0/ttf/static/SpaceGrotesk-SemiBold.ttf'
-unzip -jo build/fonts/SpaceGrotesk-2.0.0.zip 'SpaceGrotesk-2.0.0/ttf/static/SpaceGrotesk-SemiBold.ttf' -d Sources/App/Resources/Fonts
-shasum -a 256 Sources/App/Resources/Fonts/SpaceGrotesk-SemiBold.ttf >> Tools/fonts.sha256
-grep ' Sources/App/Resources/Fonts/' Tools/fonts.sha256 | shasum -a 256 -c -
-ls Sources/App/Resources/Fonts | wc -l
+unzip -l build/fonts/SpaceGrotesk-2.0.0.zip | grep '\.ttf$'
+shasum -a 256 -c Tools/fonts.sha256 | grep -c ': OK'
 ```
 
-Expected: the archive line ends in `: OK`, the `unzip -l` line lists the SemiBold file, then fourteen lines end in `: OK`, then `14`. If the archive checksum fails or the file is not in the archive, stop: do not bundle a font from another source. `FontRegistry.registerBundled()` already registers every `.ttf` in the bundle, so no code change is needed to load it.
+Expected: the archive line ends in `: OK`; the listing shows only `ttf/static/SpaceGrotesk-Light.ttf`, `-Regular.ttf`, `-Medium.ttf`, `-Bold.ttf` and the variable `ttf/SpaceGrotesk[wght].ttf`; then `16`. The pinned archive has no 600 face: there is no static SemiBold, and the variable font's named instances are Light, Regular, Medium and Bold, so CoreText resolves `.semibold` on it to 700 as well. Nothing is bundled and `Tools/fonts.sha256` does not change. The panel title uses the bundled Bold face (see the Audit conflict table). Do not bundle a font from another source.
 
 - [ ] **Step 4: Implement the tokens**
 
@@ -431,7 +418,8 @@ public enum TextStyle: CaseIterable, Sendable {
 
     public var weight: Font.Weight {
         switch self {
-        case .panelTitle, .pillTitle, .button, .badge: return .semibold
+        case .panelTitle: return .bold
+        case .pillTitle, .button, .badge: return .semibold
         case .sectionTitle: return .medium
         case .body, .label, .metric, .rowMetric, .log: return .regular
         }
@@ -450,12 +438,12 @@ and inside `Typography`, after `font(_:size:weight:)`:
 - [ ] **Step 5: Run the tests to verify they pass**
 
 Run: `swift test --filter PaletteTests` then `swift test --filter TextStyleTests` then `swift test`
-Expected: `PaletteTests` executes 9 tests and `TextStyleTests` 5 tests, each with 0 failures; the whole suite ends with `0 failures`.
+Expected: `PaletteTests` executes 9 tests and `TextStyleTests` 4 tests, each with 0 failures; the whole suite ends with `0 failures`.
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add Sources/LaunchdotUI/Theme/Palette.swift Sources/LaunchdotUI/Theme/Elevation.swift Sources/LaunchdotUI/Theme/Typography.swift Sources/App/Resources/Fonts/SpaceGrotesk-SemiBold.ttf Tools/fonts.sha256 Tests/LaunchdotUITests/PaletteTests.swift Tests/LaunchdotUITests/TextStyleTests.swift
+git add Sources/LaunchdotUI/Theme/Palette.swift Sources/LaunchdotUI/Theme/Elevation.swift Sources/LaunchdotUI/Theme/Typography.swift Tests/LaunchdotUITests/PaletteTests.swift Tests/LaunchdotUITests/TextStyleTests.swift
 git commit -m "feat(ui): add identity palette, elevation and text style tokens"
 ```
 
@@ -3138,7 +3126,7 @@ git commit -m "feat(ui): restyle the dot and pill with springs and press feedbac
 
 ### Task 8: Panel, session rows and log restyled to the Product board
 
-The panel gets the Product board surface, a header (project in Space Grotesk 600 17 and the session count), stacked pickers with Target and Device side by side, and a Moonlight Run button. Session rows become `#1F242B` cards with the phase glyph drawn from `MoonStyle`/`MoonGeometry`, so there is one moon everywhere. They animate in and out with the row spring. `SessionPalette` and `SessionStatusGlyph` go away. A lint test makes literals in the dot and panel views a test failure from now on. The Settings window stays a native macOS window and is out of scope.
+The panel gets the Product board surface, a header (project in Space Grotesk 700 17 and the session count), stacked pickers with Target and Device side by side, and a Moonlight Run button. Session rows become `#1F242B` cards with the phase glyph drawn from `MoonStyle`/`MoonGeometry`, so there is one moon everywhere. They animate in and out with the row spring. `SessionPalette` and `SessionStatusGlyph` go away. A lint test makes literals in the dot and panel views a test failure from now on. The Settings window stays a native macOS window and is out of scope.
 
 **Files:**
 - Create: `Sources/LaunchdotUI/Moon/MoonGlyphView.swift`
@@ -4235,7 +4223,7 @@ In `docs/specs/2026-12-01-launchdot-design.md`:
 
 ```markdown
 
-The panel floats 24 px from the screen edge, 360 px wide, radius 18, on the `#161A1F` surface at 97% with a `#2E343C` border and a `0 24 60` shadow. A header shows the selected project (Space Grotesk 600) and the session count. The pill is 52 px tall, radius 26 on its inner side, with 36 px controls.
+The panel floats 24 px from the screen edge, 360 px wide, radius 18, on the `#161A1F` surface at 97% with a `#2E343C` border and a `0 24 60` shadow. A header shows the selected project (Space Grotesk 700) and the session count. The pill is 52 px tall, radius 26 on its inner side, with 36 px controls.
 ```
 
 - §3.7, replace the line `Reference canvas: https://claude.ai/artifact/Rbxkmu8uRAhrguRoTAuWxS` with:
@@ -4311,7 +4299,7 @@ The UI is validated manually (spec §12). Build and run the app with `xcodegen g
 
 - [ ] **Step 4: Product board conformance**
   - Pill: 52 px tall, `#161A1F` at 96%, `#2E343C` border on three sides and none on the screen side, soft shadow below. Controls are 36 px `#262C34` squares with radius 10. Title in Inter 600 15, reload time in JetBrains Mono 13 `#8B8E98`.
-  - Panel: 360 px wide, 24 px from the edge, radius 18, shadow fully visible (not clipped by the window). Header: project in Space Grotesk 600 17 and "N sessions". Target and Device pickers side by side with stacked labels. Moonlight Run button 44 px tall.
+  - Panel: 360 px wide, 24 px from the edge, radius 18, shadow fully visible (not clipped by the window). Header: project in Space Grotesk 700 17 (the bundled Bold face, not a synthesized weight) and "N sessions". Target and Device pickers side by side with stacked labels. Moonlight Run button 44 px tall.
   - Session rows: `#1F242B`, radius 10, moon glyph, `target · device`, uptime in mono, "building" in Wax while building.
   - With the panel open, a click in its shadow band (just outside the visible panel) dismisses the panel. A click farther out, beyond the shadow, reaches the app below and also dismisses the panel. With only the pill showing, a click beyond the pill's shadow reaches the app below.
 

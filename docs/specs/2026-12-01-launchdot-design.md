@@ -72,7 +72,7 @@ Sections, top to bottom:
 
 Footer: settings, diagnostics, quit.
 
-The panel floats 24 px from the screen edge, 360 px wide, radius 18, on the `#161A1F` surface at 97% with a `#2E343C` border and a `0 24 60` shadow. A header shows the selected project (Space Grotesk 600) and the session count. The pill is 52 px tall, radius 26 on its inner side, with 36 px controls.
+The panel floats 24 px from the screen edge, 360 px wide, radius 18, on the `#161A1F` surface at 97% with a `#2E343C` border and a `0 24 60` shadow. A header shows the selected project (Space Grotesk 700) and the session count. The pill is 52 px tall, radius 26 on its inner side, with 36 px controls.
 
 ### 3.3 Global shortcut
 
