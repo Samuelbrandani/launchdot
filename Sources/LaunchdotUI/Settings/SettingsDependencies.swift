@@ -8,6 +8,7 @@ public struct SettingsDependencies {
     public let catalog: @MainActor () -> ProjectCatalog
     public let environment: EnvironmentStore
     public let scanConfigurationChanged: @MainActor () -> Void
+    public var updates: (any UpdateControlling)? = nil
 
     public init(
         model: AppModel,

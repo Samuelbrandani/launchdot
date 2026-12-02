@@ -90,3 +90,11 @@ Signposts (subsystem `com.samuelbrandani.launchdot`, category `Performance`): `l
 | Log ingestion, per session | `LogIngestionPerformanceTests` |
 | Process scan, project scan | `ProcessScanPerformanceTests`, `ProjectScanPerformanceTests`, Plan 07's `ProcessScannerPerformanceTests` (`LAUNCHDOT_SCAN_BUDGET_MS`, default 5) |
 | Hover to pill, CPU with 2 sessions, panel first frame | by hand with `Tools/profile.sh` (Animation Hitches, Time Profiler) before a release |
+
+## Install
+
+```bash
+brew install --cask samuelbrandani/launchdot/launchdot
+```
+
+Or download the latest DMG from the [releases page](https://github.com/Samuelbrandani/launchdot/releases/latest). Launchdot updates itself (Settings > Updates, with Stable and Beta channels). Release process: [docs/releasing.md](docs/releasing.md).

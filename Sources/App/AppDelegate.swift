@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var discoverySDK: FlutterSDK?
     private var chrome: ChromeAssembly?
     private var control: ControlBootstrap?
+    private var updateController: SparkleUpdateController!
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         PerformanceBootstrap.beginLaunch()
@@ -69,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.preferences = preferences
         self.environmentStore = environmentStore
         self.model = model
+        updateController = SparkleUpdateController(preferences: preferences)
         self.notifier = notifier
         logPruner = LogPruneScheduler(directory: SessionLogWriter.defaultDirectory)
         logPruner.start()
@@ -96,7 +98,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             catalog: { [unowned self] in self.catalog },
             environment: environmentStore,
             runLast: { [weak self] in await self?.runLastSelection() },
-            scanConfigurationChanged: { [weak self] in self?.rebuildCatalog() }
+            scanConfigurationChanged: { [weak self] in self?.rebuildCatalog() },
+            updates: updateController
         )
         startControlSurface()
     }

@@ -1,0 +1,38 @@
+name: Release dry run
+
+on:
+  pull_request:
+    paths:
+      - "scripts/**"
+      - "project.yml"
+      - "Package.swift"
+      - "Design/**"
+      - "Casks/**"
+      - "Sources/App/**"
+      - ".github/workflows/release*.yml"
+
+jobs:
+  dry-run:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install tooling
+        run: brew install xcodegen librsvg shellcheck
+
+      - name: Lint shell scripts
+        run: shellcheck scripts/*.sh scripts/lib/*.sh scripts/ci/*.sh scripts/tests/*.sh
+
+      - name: Run script tests
+        run: scripts/tests/run-all.sh
+
+      - name: Unsigned build and DMG
+        run: scripts/release.sh --dry-run
+
+      - name: Assert the DMG contents
+        run: |
+          source build/release/release.env
+          scripts/verify-dmg.sh "$DMG_PATH"

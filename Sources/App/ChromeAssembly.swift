@@ -21,7 +21,8 @@ final class ChromeAssembly {
         catalog: @escaping @MainActor () -> ProjectCatalog,
         environment: EnvironmentStore,
         runLast: @escaping @MainActor () async -> Void,
-        scanConfigurationChanged: @escaping @MainActor () -> Void
+        scanConfigurationChanged: @escaping @MainActor () -> Void,
+        updates: (any UpdateControlling)?
     ) {
         self.model = model
         self.dotPanel = dotPanel
@@ -37,14 +38,16 @@ final class ChromeAssembly {
         let hotkeys = HotkeyManager(model: model, commands: commands)
         self.hotkeys = hotkeys
         statusItem = StatusItemController(model: model, commands: commands)
-        settings = SettingsWindowController(dependencies: SettingsDependencies(
+        var settingsDependencies = SettingsDependencies(
             model: model,
             commands: commands,
             hotkeys: hotkeys,
             catalog: catalog,
             environment: environment,
             scanConfigurationChanged: scanConfigurationChanged
-        ))
+        )
+        settingsDependencies.updates = updates
+        settings = SettingsWindowController(dependencies: settingsDependencies)
 
         commands.openSettingsHandler = { [weak self] in
             self?.settings.show()

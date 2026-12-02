@@ -6,7 +6,7 @@
 
 **Architecture:** Versions come from git tags (`scripts/version.sh`). `scripts/release.sh` archives with `xcodebuild`, exports with Developer ID, notarizes and staples the app, builds the DMG with `hdiutil` (`scripts/build-dmg.sh`), signs and notarizes the DMG, and writes `build/release/release.env`. `--dry-run` skips every step that needs secrets (unsigned build, plain DMG). One Sparkle appcast on GitHub Pages carries both channels: items of pre-release versions get `<sparkle:channel>beta</sparkle:channel>` from a small Swift finalizer run after `generate_appcast`. The app side is Sparkle behind a protocol (`UpdateControlling`), so `LaunchdotUI` and `LaunchdotCore` never import Sparkle.
 
-**Tech Stack:** Bash 3.2-compatible scripts checked with `shellcheck`, XcodeGen, `xcodebuild`, `codesign`, `xcrun notarytool`, `xcrun stapler`, `hdiutil`, `osascript`, Sparkle 2 (SwiftPM, `generate_appcast`, `generate_keys`), `rsvg-convert` (librsvg) for the icon, GitHub Actions on `macos-15`, Homebrew cask.
+**Tech Stack:** Bash 3.2-compatible scripts checked with `shellcheck`, XcodeGen, `xcodebuild`, `codesign`, `xcrun notarytool`, `xcrun stapler`, `hdiutil`, `osascript`, Sparkle 2 (SwiftPM, `generate_appcast`, `generate_keys`), `rsvg-convert` (librsvg) for the icon, GitHub Actions on `macos-latest` (matching `ci.yml`), Homebrew cask.
 
 **Spec:** `docs/specs/2026-12-01-launchdot-design.md` §10 (distribution and updates), §3.7 (app icon), §4.5 (auto-update channel preference).
 
@@ -45,7 +45,7 @@ Sources/LaunchdotUI/Settings/UpdatesSettingsView.swift     modified (Plan 10): S
 Tests/LaunchdotCoreTests/UpdateChannelSparkleTests.swift
 project.yml                                    modified: signing, hardened runtime, Info.plist, Sparkle package
 scripts/lib/common.sh                          constants and helpers shared by every script
-scripts/version.sh                             git tag -> MARKETING_VERSION / CURRENT_PROJECT_VERSION / CHANNEL
+scripts/version.sh                             git tag -> MARKETING_VERSION / CURRENT_PROJECT_VERSION (commits*100 + rank) / CHANNEL
 scripts/render-assets.sh                       SVG -> appiconset PNGs and DMG background
 scripts/build-dmg.sh                           .app -> .dmg with hdiutil
 scripts/verify-dmg.sh                          mounts a DMG and asserts its contents
@@ -60,6 +60,8 @@ scripts/tests/assert.sh                        tiny assertion helpers
 scripts/tests/run-all.sh                       runs every *_test.sh
 scripts/tests/version_test.sh
 scripts/tests/dmg_test.sh
+scripts/tests/notarize_test.sh
+scripts/tests/release_test.sh
 scripts/tests/icon_test.sh
 scripts/tests/appcast_finalizer_test.sh
 scripts/tests/render_cask_test.sh
@@ -103,6 +105,7 @@ readonly PROJECT="Launchdot.xcodeproj"
 readonly BUNDLE_ID="com.samuelbrandani.launchdot"
 readonly REPO_SLUG="Samuelbrandani/launchdot"
 readonly BETA_CHANNEL_NAME="beta"
+readonly STABLE_CHANNEL_NAME="stable"
 readonly DEFAULT_NOTARY_PROFILE="launchdot-notary"
 
 repo_root() {
@@ -187,6 +190,8 @@ done
 
 - [ ] **Step 5: Write the failing test `scripts/tests/version_test.sh`**
 
+`CURRENT_PROJECT_VERSION` becomes `CFBundleVersion` and the appcast `sparkle:version`, the only value Sparkle compares. A beta, an rc and a stable tag often land on the same commit (promotion without new commits), so the build number is `commits * 100 + rank` with `rank` = `N` for `beta.N` (1-49), `50 + N` for `rc.N` (1-48), `99` for stable and `0` for an untagged dev build. When several release tags point at HEAD, the tag in `GITHUB_REF_NAME` (set by Actions to the pushed tag) wins; without it the script refuses to guess, because `git describe --exact-match` would pick by name and build `v0.1.0` for a `v0.1.0-beta.1` run.
+
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
@@ -196,6 +201,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/assert.sh"
 VERSION_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/version.sh"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+unset GITHUB_REF_NAME
 
 commit() {
   git -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit --allow-empty -q -m "$1"
@@ -205,16 +211,21 @@ read_key() {
   "$VERSION_SCRIPT" | sed -n "s/^$1=//p"
 }
 
+read_key_for_ref() {
+  GITHUB_REF_NAME="$1" "$VERSION_SCRIPT" | sed -n "s/^$2=//p"
+}
+
 cd "$WORK"
 git init -q
 commit first
 
 assert_eq "0.0.0-dev" "$(read_key MARKETING_VERSION)" "no tag yields dev version"
-assert_eq "1" "$(read_key CURRENT_PROJECT_VERSION)" "build number counts commits"
+assert_eq "100" "$(read_key CURRENT_PROJECT_VERSION)" "dev build number is the commit count times 100"
 
 git tag v1.2.0
 assert_eq "1.2.0" "$(read_key MARKETING_VERSION)" "exact tag is the marketing version"
 assert_eq "stable" "$(read_key CHANNEL)" "plain tag is stable"
+assert_eq "199" "$(read_key CURRENT_PROJECT_VERSION)" "stable build number ends in 99"
 
 commit second
 assert_eq "1.2.0-dev.1" "$(read_key MARKETING_VERSION)" "commits after a tag are dev builds"
@@ -223,9 +234,32 @@ commit third
 git tag v1.3.0-beta.1
 assert_eq "1.3.0-beta.1" "$(read_key MARKETING_VERSION)" "beta tag is the marketing version"
 assert_eq "beta" "$(read_key CHANNEL)" "prerelease tag is beta"
-assert_eq "3" "$(read_key CURRENT_PROJECT_VERSION)" "build number follows commit count"
+assert_eq "301" "$(read_key CURRENT_PROJECT_VERSION)" "beta build number adds the beta number"
+assert_eq "1.3.0-beta.1" "$(read_key_for_ref main MARKETING_VERSION)" "a branch ref name falls back to the tag at HEAD"
+assert_eq "1.3.0-beta.1" "$(read_key_for_ref v9.9.9 MARKETING_VERSION)" "a ref name that is not at HEAD is ignored"
 
-git tag -d v1.3.0-beta.1 >/dev/null
+git tag v1.3.0-rc.2
+assert_fails "two release tags at HEAD without a ref name are rejected" "$VERSION_SCRIPT"
+assert_eq "1.3.0-beta.1" "$(read_key_for_ref v1.3.0-beta.1 MARKETING_VERSION)" "the ref name picks the beta tag"
+assert_eq "301" "$(read_key_for_ref v1.3.0-beta.1 CURRENT_PROJECT_VERSION)" "beta on a shared commit keeps its rank"
+assert_eq "1.3.0-rc.2" "$(read_key_for_ref v1.3.0-rc.2 MARKETING_VERSION)" "the ref name picks the rc tag"
+assert_eq "352" "$(read_key_for_ref v1.3.0-rc.2 CURRENT_PROJECT_VERSION)" "rc build number is 50 plus the rc number"
+
+git tag v1.3.0
+assert_eq "1.3.0" "$(read_key_for_ref v1.3.0 MARKETING_VERSION)" "the ref name picks the stable tag"
+assert_eq "stable" "$(read_key_for_ref v1.3.0 CHANNEL)" "stable tag on a shared commit is stable"
+assert_eq "399" "$(read_key_for_ref v1.3.0 CURRENT_PROJECT_VERSION)" "stable outranks beta and rc on the same commit"
+assert_eq "1.3.0-beta.1" "$(read_key_for_ref v1.3.0-beta.1 MARKETING_VERSION)" "a beta rerun after the stable tag stays beta"
+
+git tag -d v1.3.0-beta.1 v1.3.0-rc.2 v1.3.0 >/dev/null
+git tag v1.3.0-beta.50
+assert_fails "beta number above 49 is rejected" "$VERSION_SCRIPT"
+
+git tag -d v1.3.0-beta.50 >/dev/null
+git tag v1.3.0-beta.08
+assert_eq "308" "$(read_key CURRENT_PROJECT_VERSION)" "a zero-padded beta number is read as decimal"
+
+git tag -d v1.3.0-beta.08 >/dev/null
 git tag v1.4
 assert_fails "malformed release tag is rejected" "$VERSION_SCRIPT"
 
@@ -243,11 +277,31 @@ Expected: FAIL, `scripts/tests/version_test.sh: line ...: .../scripts/version.sh
 #!/usr/bin/env bash
 set -euo pipefail
 
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+
 readonly RELEASE_TAG_PATTERN='^v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$'
 readonly DEV_VERSION="0.0.0-dev"
+readonly BUILD_RANK_SLOTS=100
+readonly DEV_BUILD_RANK=0
+readonly RC_RANK_OFFSET=50
+readonly STABLE_BUILD_RANK=99
+
+tags_at_head() {
+  git tag --points-at HEAD --list 'v*'
+}
 
 exact_tag() {
-  git describe --tags --exact-match --match 'v*' 2>/dev/null || true
+  local ref="${GITHUB_REF_NAME:-}" tags count
+  tags="$(tags_at_head)"
+  if [[ -n "$ref" && "$ref" =~ $RELEASE_TAG_PATTERN ]] && printf '%s\n' "$tags" | grep -qxF "$ref"; then
+    printf '%s\n' "$ref"
+    return
+  fi
+  count="$(printf '%s' "$tags" | grep -c . || true)"
+  if [[ "$count" -gt 1 ]]; then
+    fail "more than one release tag points at HEAD ($(printf '%s' "$tags" | tr '\n' ' ')); set GITHUB_REF_NAME to the tag to build"
+  fi
+  printf '%s\n' "$tags"
 }
 
 nearest_tag() {
@@ -256,11 +310,10 @@ nearest_tag() {
 
 marketing_version() {
   local tag nearest distance
-  tag="$(exact_tag)"
+  tag="$(exact_tag)" || exit 1
   if [[ -n "$tag" ]]; then
     if [[ ! "$tag" =~ $RELEASE_TAG_PATTERN ]]; then
-      echo "invalid release tag: $tag" >&2
-      exit 1
+      fail "invalid release tag: $tag"
     fi
     printf '%s\n' "${tag#v}"
     return
@@ -274,19 +327,52 @@ marketing_version() {
   printf '%s-dev.%s\n' "${nearest#v}" "$distance"
 }
 
+prerelease_number() {
+  local number=$((10#${1##*.}))
+  [[ "$number" -ge 1 && "$number" -le "$2" ]] || fail "prerelease number of $1 must be between 1 and $2"
+  printf '%s\n' "$number"
+}
+
+build_rank() {
+  local number
+  case "$1" in
+    *-dev*)
+      printf '%s\n' "$DEV_BUILD_RANK"
+      ;;
+    *-beta.*)
+      prerelease_number "$1" $((RC_RANK_OFFSET - 1))
+      ;;
+    *-rc.*)
+      number="$(prerelease_number "$1" $((STABLE_BUILD_RANK - RC_RANK_OFFSET - 1)))" || exit 1
+      printf '%s\n' $((RC_RANK_OFFSET + number))
+      ;;
+    *)
+      printf '%s\n' "$STABLE_BUILD_RANK"
+      ;;
+  esac
+}
+
+build_number() {
+  local commits rank
+  commits="$(git rev-list --count HEAD)" || exit 1
+  rank="$(build_rank "$1")" || exit 1
+  printf '%s\n' $((commits * BUILD_RANK_SLOTS + rank))
+}
+
 channel_for() {
   if [[ "$1" == *-* ]]; then
-    printf 'beta\n'
+    printf '%s\n' "$BETA_CHANNEL_NAME"
   else
-    printf 'stable\n'
+    printf '%s\n' "$STABLE_CHANNEL_NAME"
   fi
 }
 
 main() {
-  local marketing
+  local marketing build
   marketing="$(marketing_version)"
+  build="$(build_number "$marketing")"
   printf 'MARKETING_VERSION=%s\n' "$marketing"
-  printf 'CURRENT_PROJECT_VERSION=%s\n' "$(git rev-list --count HEAD)"
+  printf 'CURRENT_PROJECT_VERSION=%s\n' "$build"
   printf 'CHANNEL=%s\n' "$(channel_for "$marketing")"
 }
 
@@ -296,7 +382,7 @@ main
 - [ ] **Step 8: Make scripts executable and run the test**
 
 Run: `chmod +x scripts/*.sh scripts/lib/*.sh scripts/tests/*.sh && bash scripts/tests/version_test.sh`
-Expected: `PASS version_test (9 assertions)`
+Expected: `PASS version_test (23 assertions)`
 
 - [ ] **Step 9: Lint and ignore the build directory**
 
@@ -652,6 +738,10 @@ import LaunchdotUI
 import Observation
 import Sparkle
 
+private enum SparkleInfoKey: String {
+    case publicEDKey = "SUPublicEDKey"
+}
+
 @MainActor
 @Observable
 public final class SparkleUpdateController: UpdateControlling {
@@ -664,7 +754,7 @@ public final class SparkleUpdateController: UpdateControlling {
     public init(preferences: PreferencesStore) {
         let delegate = SparkleDelegate(preferences: preferences)
         let controller = SPUStandardUpdaterController(
-            startingUpdater: true,
+            startingUpdater: Self.hasPublicKey(in: .main),
             updaterDelegate: delegate,
             userDriverDelegate: delegate
         )
@@ -687,8 +777,15 @@ public final class SparkleUpdateController: UpdateControlling {
     public func checkForUpdates() {
         standardController.checkForUpdates(nil)
     }
+
+    static func hasPublicKey(in bundle: Bundle) -> Bool {
+        let value = bundle.object(forInfoDictionaryKey: SparkleInfoKey.publicEDKey.rawValue) as? String
+        return !(value ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 }
 ```
+
+The updater starts only when `SUPublicEDKey` is non-empty. Sparkle decodes an empty key as an invalid EdDSA key, `startUpdater` fails, and `SPUStandardUpdaterController` shows a modal "Unable to Check For Updates" alert one second after every launch, which would also land in the CI idle soak (it launches the Release app). Once Step 6 writes the real key the guard is always true and behaves exactly like `startingUpdater: true`.
 
 - [ ] **Step 5: Wire it into the app delegate and the Settings window**
 
@@ -782,7 +879,7 @@ Expected: ends with `** BUILD SUCCEEDED **`.
 
 - [ ] **Step 8: Manually confirm the settings tab and the check**
 
-Run the app from Xcode, open Settings > Updates. Expected: an "Updates" section with the automatic-check toggle and "Check for Updates…" enabled, above Plan 10's channel picker (Stable/Beta). Clicking it before the appcast exists shows Sparkle's "unable to check for updates" alert (the feed 404s until the first release); that proves the wiring.
+Requires Step 6's public key in `project.yml`; with an empty key the updater is not started and "Check for Updates…" stays disabled. Run the app from Xcode, open Settings > Updates. Expected: an "Updates" section with the automatic-check toggle and "Check for Updates…" enabled, above Plan 10's channel picker (Stable/Beta). Clicking it before the appcast exists shows Sparkle's "unable to check for updates" alert (the feed 404s until the first release); that proves the wiring.
 
 - [ ] **Step 9: Commit**
 
@@ -1284,8 +1381,9 @@ git commit -m "feat(release): build and verify the DMG with hdiutil"
 - Create: `scripts/notarize.sh`
 - Create: `scripts/ci/import-certificate.sh`
 - Create: `scripts/ci/store-notary-profile.sh`
+- Create: `scripts/tests/notarize_test.sh`
 
-These call Apple services and need real credentials, so they have no unit test; they are exercised by the first release rehearsal (Task 12) and linted here.
+The Apple calls need real credentials, so they are exercised by the first release rehearsal (Task 12). Their argument and secret checks run offline and are covered by `notarize_test.sh` (Step 4).
 
 - [ ] **Step 1: Create `scripts/notarize.sh`**
 
@@ -1399,20 +1497,48 @@ xcrun notarytool store-credentials "$NOTARY_PROFILE" \
   --keychain "$KEYCHAIN_PATH"
 ```
 
-- [ ] **Step 4: Lint**
+- [ ] **Step 4: Create `scripts/tests/notarize_test.sh`**
 
-Run: `chmod +x scripts/notarize.sh scripts/ci/*.sh && shellcheck scripts/notarize.sh scripts/ci/*.sh`
-Expected: no output, exit 0.
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
 
-- [ ] **Step 5: Confirm the real flags exist on this machine's `notarytool`**
+source "$(dirname "${BASH_SOURCE[0]}")/assert.sh"
+
+SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+assert_fails "notarize requires two arguments" "$SCRIPTS/notarize.sh"
+assert_fails "notarize rejects a single argument" "$SCRIPTS/notarize.sh" only-one
+assert_fails "certificate import requires its secrets" \
+  env -u CERTIFICATE_P12_BASE64 -u CERTIFICATE_PASSWORD -u KEYCHAIN_PATH -u KEYCHAIN_PASSWORD \
+  "$SCRIPTS/ci/import-certificate.sh"
+assert_fails "notary profile requires its secrets" \
+  env -u ASC_KEY_P8 -u ASC_KEY_ID -u ASC_ISSUER_ID -u KEYCHAIN_PATH \
+  "$SCRIPTS/ci/store-notary-profile.sh"
+
+MESSAGE="$(env -u ASC_KEY_P8 "$SCRIPTS/ci/store-notary-profile.sh" 2>&1 || true)"
+assert_eq "error: missing environment variable: ASC_KEY_P8" "$MESSAGE" "notary profile names the missing secret"
+
+MESSAGE="$(env -u CERTIFICATE_P12_BASE64 "$SCRIPTS/ci/import-certificate.sh" 2>&1 || true)"
+assert_eq "error: missing environment variable: CERTIFICATE_P12_BASE64" "$MESSAGE" "certificate import names the missing secret"
+
+finish notarize_test
+```
+
+- [ ] **Step 5: Lint and run the test**
+
+Run: `chmod +x scripts/notarize.sh scripts/ci/*.sh scripts/tests/notarize_test.sh && shellcheck scripts/notarize.sh scripts/ci/*.sh scripts/tests/notarize_test.sh && bash scripts/tests/notarize_test.sh`
+Expected: no shellcheck output, then `PASS notarize_test (6 assertions)`.
+
+- [ ] **Step 6: Confirm the real flags exist on this machine's `notarytool`**
 
 Run: `xcrun notarytool submit --help | grep -E -- "--keychain-profile|--wait|--timeout|--output-format" && xcrun notarytool store-credentials --help | grep -E -- "--key |--key-id|--issuer|--keychain "`
 Expected: each flag appears in the listing.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
-git add scripts/notarize.sh scripts/ci
+git add scripts/notarize.sh scripts/ci scripts/tests/notarize_test.sh
 git commit -m "feat(release): add notarization and CI keychain scripts"
 ```
 
@@ -1422,6 +1548,7 @@ git commit -m "feat(release): add notarization and CI keychain scripts"
 
 **Files:**
 - Create: `scripts/release.sh`
+- Create: `scripts/tests/release_test.sh`
 
 `--dry-run` builds an unsigned archive and a plain (unstyled) DMG, and checks the Info.plist keys. The real run additionally exports with Developer ID, checks hardened runtime and entitlements, notarizes and staples the app, signs and notarizes the DMG, and refuses to run for non-tag versions.
 
@@ -1544,7 +1671,6 @@ plist_value() {
 }
 
 verify_info_plist() {
-  local key
   for key in SUFeedURL SUPublicEDKey; do
     [[ -n "$(plist_value "$key")" ]] || fail "Info.plist key $key is empty; see Task 4 Step 6 of the distribution plan"
   done
@@ -1640,11 +1766,11 @@ run_release() {
 }
 
 main() {
-  require_command xcodegen
-  require_command xcodebuild
   if [[ "$DRY_RUN" == false ]]; then
     require_release_environment
   fi
+  require_command xcodegen
+  require_command xcodebuild
   configure_signing
   generate_project
   archive_app
@@ -1683,10 +1809,50 @@ Expected: five `KEY=value` lines (`MARKETING_VERSION`, `BUILD_NUMBER`, `CHANNEL`
 Run: `DEVELOPER_ID_IDENTITY=x APPLE_TEAM_ID=y scripts/release.sh 2>&1 | tail -1`
 Expected: `error: refusing to release a non-tag build (0.0.0-dev); check out a v* tag`
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 6: Create `scripts/tests/release_test.sh`**
+
+`main` checks the release environment before the toolchain, so a missing secret is reported even on a machine without `xcodegen`; the fourth assertion pins that order.
 
 ```bash
-git add scripts/release.sh .gitignore
+#!/usr/bin/env bash
+set -euo pipefail
+
+source "$(dirname "${BASH_SOURCE[0]}")/assert.sh"
+
+SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+assert_fails "release rejects an unknown argument" "$SCRIPTS/release.sh" --bogus
+
+MESSAGE="$("$SCRIPTS/release.sh" --bogus 2>&1 || true)"
+assert_eq "error: unknown argument: --bogus" "$MESSAGE" "release names the unknown argument"
+
+MESSAGE="$(env -u DEVELOPER_ID_IDENTITY -u APPLE_TEAM_ID "$SCRIPTS/release.sh" 2>&1 | tail -1 || true)"
+assert_eq "error: missing environment variable: DEVELOPER_ID_IDENTITY" "$MESSAGE" "release requires the Developer ID identity"
+
+MESSAGE="$(env -u APPLE_TEAM_ID DEVELOPER_ID_IDENTITY=x "$SCRIPTS/release.sh" 2>&1 | tail -1 || true)"
+assert_eq "error: missing environment variable: APPLE_TEAM_ID" "$MESSAGE" "release requires the team id"
+
+MESSAGE="$(env -u DEVELOPER_ID_IDENTITY -u APPLE_TEAM_ID PATH=/usr/bin:/bin "$SCRIPTS/release.sh" 2>&1 | tail -1 || true)"
+assert_eq "error: missing environment variable: DEVELOPER_ID_IDENTITY" "$MESSAGE" "release checks the environment before the toolchain"
+
+VERSION="$("$SCRIPTS/version.sh" | sed -n 's/^MARKETING_VERSION=//p')"
+if [[ "$VERSION" == *-dev* ]]; then
+  MESSAGE="$(DEVELOPER_ID_IDENTITY=x APPLE_TEAM_ID=y "$SCRIPTS/release.sh" 2>&1 | tail -1 || true)"
+  assert_eq "error: refusing to release a non-tag build ($VERSION); check out a v* tag" "$MESSAGE" "release refuses a dev version"
+fi
+
+finish release_test
+```
+
+- [ ] **Step 7: Lint and run the test**
+
+Run: `chmod +x scripts/tests/release_test.sh && shellcheck scripts/tests/release_test.sh && bash scripts/tests/release_test.sh`
+Expected: no shellcheck output, then `PASS release_test (6 assertions)` (5 when HEAD is exactly on a release tag, since the dev-version assertion is skipped).
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add scripts/release.sh scripts/tests/release_test.sh .gitignore
 git commit -m "feat(release): add release script with archive, notarize, DMG and dry-run mode"
 ```
 
@@ -1821,7 +1987,7 @@ Expected: `PASS appcast_finalizer_test (5 assertions)`.
 
 - [ ] **Step 6: Create `scripts/generate-appcast.sh`**
 
-The private key comes from `SPARKLE_ED_PRIVATE_KEY`, is written to a 0600 temp file for `generate_appcast --ed-key-file`, and is deleted on exit. `--maximum-deltas 0` disables delta updates (the archives are DMGs). `--embed-release-notes` picks up `Launchdot-<version>.md` files placed next to each archive.
+The private key comes from `SPARKLE_ED_PRIVATE_KEY`, is written to a 0600 temp file for `generate_appcast --ed-key-file`, and is deleted on exit. `--maximum-deltas 0` disables delta updates (the archives are DMGs). `--embed-release-notes` picks up `Launchdot-<version>.md` files placed next to each archive. The last check fails when any item lacks `sparkle:edSignature`, which is what `generate_appcast` produces when the key does not match the app's `SUPublicEDKey`.
 
 ```bash
 #!/usr/bin/env bash
@@ -1860,6 +2026,9 @@ log "generating appcast from $ARCHIVES_DIR"
   "$ARCHIVES_DIR"
 
 swift "$ROOT/scripts/AppcastFinalizer.swift" "$ARCHIVES_DIR/appcast.xml"
+
+UNSIGNED="$(xmllint --xpath 'count(//item/enclosure[not(@*[local-name()="edSignature"])])' "$ARCHIVES_DIR/appcast.xml")"
+[[ "$UNSIGNED" == "0" ]] || fail "$UNSIGNED appcast item(s) lack sparkle:edSignature; SUPublicEDKey in the app must match SPARKLE_ED_PRIVATE_KEY"
 log "appcast ready: $ARCHIVES_DIR/appcast.xml"
 ```
 
@@ -2053,7 +2222,7 @@ on:
 
 jobs:
   dry-run:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -2080,6 +2249,8 @@ jobs:
 
 - [ ] **Step 2: Create `.github/workflows/release.yml`**
 
+The release is created as a draft and published only after the appcast is generated and signed, so a missing or wrong `SPARKLE_ED_PRIVATE_KEY` never leaves a public release without an appcast item. Every step can be re-run: an existing release gets the new DMG with `--clobber` instead of a second `gh release create`, and the `gh-pages` and tap commits are skipped when nothing changed. `GITHUB_REF_NAME` is the pushed tag, which `scripts/version.sh` uses when several release tags point at one commit.
+
 ```yaml
 name: Release
 
@@ -2097,13 +2268,14 @@ concurrency:
 
 jobs:
   release:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 60
     env:
       NOTARY_PROFILE: launchdot-notary
       DEVELOPER_ID_IDENTITY: ${{ vars.DEVELOPER_ID_IDENTITY }}
       APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
       GH_TOKEN: ${{ github.token }}
+      LAUNCHDOT_SCAN_BUDGET_MS: "12"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -2142,12 +2314,14 @@ jobs:
       - name: Export release variables
         run: cat build/release/release.env >> "$GITHUB_ENV"
 
-      - name: Create the GitHub release
+      - name: Create the draft GitHub release
         run: |
-          if [[ "$CHANNEL" == "beta" ]]; then
-            gh release create "$GITHUB_REF_NAME" "$DMG_PATH" --title "Launchdot $MARKETING_VERSION" --generate-notes --prerelease
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$DMG_PATH" --clobber
+          elif [[ "$CHANNEL" == "beta" ]]; then
+            gh release create "$GITHUB_REF_NAME" "$DMG_PATH" --title "Launchdot $MARKETING_VERSION" --generate-notes --draft --prerelease
           else
-            gh release create "$GITHUB_REF_NAME" "$DMG_PATH" --title "Launchdot $MARKETING_VERSION" --generate-notes
+            gh release create "$GITHUB_REF_NAME" "$DMG_PATH" --title "Launchdot $MARKETING_VERSION" --generate-notes --draft
           fi
 
       - name: Generate the appcast
@@ -2158,11 +2332,20 @@ jobs:
           if [[ -f pages/appcast.xml ]]; then
             cp pages/appcast.xml appcast-work/appcast.xml
           fi
+          cp "$DMG_PATH" appcast-work/
           for tag in $(gh release list --limit 20 --json tagName --jq '.[].tagName'); do
             gh release download "$tag" --pattern 'Launchdot-*.dmg' --dir appcast-work --skip-existing
           done
           gh release view "$GITHUB_REF_NAME" --json body --jq .body > "appcast-work/Launchdot-$MARKETING_VERSION.md"
           scripts/generate-appcast.sh appcast-work
+
+      - name: Publish the GitHub release
+        run: |
+          if [[ "$CHANNEL" == "beta" ]]; then
+            gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease
+          else
+            gh release edit "$GITHUB_REF_NAME" --draft=false
+          fi
 
       - name: Publish the appcast to GitHub Pages
         run: |
@@ -2171,7 +2354,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add appcast.xml
-          git commit -m "chore(appcast): publish $GITHUB_REF_NAME"
+          git diff --cached --quiet || git commit -m "chore(appcast): publish $GITHUB_REF_NAME"
           git push origin gh-pages
 
       - name: Check out the Homebrew tap
@@ -2191,7 +2374,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Casks/launchdot.rb
-          git commit -m "chore: launchdot $MARKETING_VERSION"
+          git diff --cached --quiet || git commit -m "chore: launchdot $MARKETING_VERSION"
           git push
 
       - name: Remove the signing keychain
@@ -2262,7 +2445,9 @@ A release is a git tag. Pushing `v1.2.0` (stable) or `v1.3.0-beta.1` (beta) runs
 | `v1.2.0` | stable | release | default channel | yes |
 | `v1.3.0-beta.1`, `v1.3.0-rc.1` | beta | pre-release | `<sparkle:channel>beta</sparkle:channel>` | no |
 
-Tags must match `^v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$`; `scripts/version.sh` rejects anything else. `MARKETING_VERSION` is the tag without the `v`. `CURRENT_PROJECT_VERSION` (Sparkle's comparison key) is the number of commits on the tagged commit's history, so it grows with every release.
+Tags must match `^v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$`; `scripts/version.sh` rejects anything else. `MARKETING_VERSION` is the tag without the `v`. `CURRENT_PROJECT_VERSION` (`CFBundleVersion`, the appcast `sparkle:version` and Sparkle's only comparison key) is `commits * 100 + rank`, where `commits` is the number of commits in the tagged commit's history and `rank` is `N` for `beta.N` (1 to 49), `50 + N` for `rc.N` (1 to 48), `99` for a stable tag and `0` for an untagged dev build. Tagging one commit `v0.1.0-beta.1`, `v0.1.0-rc.1` and then `v0.1.0` yields build numbers ending in 01, 51 and 99 (1201, 1251 and 1299 on the 12th commit), so a promotion on the same commit still moves forward and Sparkle offers it.
+
+When several release tags point at one commit, `scripts/version.sh` builds the tag in `GITHUB_REF_NAME` (set by Actions to the pushed tag). Locally, with no `GITHUB_REF_NAME`, it refuses to guess: run `GITHUB_REF_NAME=v0.1.0 scripts/version.sh`.
 
 Users on the Stable channel see stable items. Users on Beta see stable and beta items (`allowedChannels(for:)` returns `["beta"]`, and items without a channel are always visible).
 
@@ -2331,6 +2516,10 @@ The app is not sandboxed on purpose: Launchdot spawns the user's `flutter`, `adb
 
 To sign an archive without the workflow: `build/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update Launchdot-1.2.0.dmg` prints `sparkle:edSignature` and `length` for an appcast item. `generate_appcast` does this for every archive in the directory, so the manual path is only a fallback.
 
+## Re-running a failed release
+
+The workflow creates the GitHub release as a draft, generates and signs the appcast, publishes the release, then pushes the appcast and the cask. Every step can be repeated: a re-run uploads the new DMG over the draft's asset (`--clobber`) instead of creating the release again, and the `gh-pages` and tap commits are skipped when nothing changed. After fixing the cause (for example a `SPARKLE_ED_PRIVATE_KEY` that does not match `SUPublicEDKey`), use "Re-run all jobs" on the failed run.
+
 ## Rolling back a bad release
 
 1. `gh release delete v1.2.0 --yes --cleanup-tag` removes the release and the tag.
@@ -2370,7 +2559,7 @@ scripts/tests/run-all.sh
 scripts/release.sh --dry-run 2>&1 | tail -2
 swift test 2>&1 | tail -3
 ```
-Expected: shellcheck silent; the test runner prints `PASS appcast_finalizer_test (5 assertions)`, `PASS dmg_test (3 assertions)`, `PASS icon_test (12 assertions)`, `PASS render_cask_test (7 assertions)`, `PASS version_test (9 assertions)`; the dry run ends with `==> dry run complete: ...Launchdot-...dmg`; `swift test` reports `0 failures`.
+Expected: shellcheck silent; the test runner prints `PASS appcast_finalizer_test (5 assertions)`, `PASS dmg_test (3 assertions)`, `PASS icon_test (12 assertions)`, `PASS notarize_test (6 assertions)`, `PASS release_test (6 assertions)`, `PASS render_cask_test (7 assertions)`, `PASS version_test (23 assertions)`; the dry run ends with `==> dry run complete: ...Launchdot-...dmg`; `swift test` reports `0 failures`.
 
 - [ ] **Step 4: Commit and open the PR**
 
@@ -2384,7 +2573,7 @@ git commit -m "docs: mark plan 12 as done"
 git push -u origin HEAD
 gh pr create --title "feat(release): distribution, notarization and Sparkle updates" --body "Plan 12: signing and hardened runtime, DMG with hdiutil, notarization, Sparkle 2 with stable and beta channels, release workflow on v* tags, Homebrew cask, PR dry run."
 ```
-Expected: the roadmap row `| 12 | Distribution: … | 04, 10 | done |` is printed before the push, and the `Release dry run` check goes green on the PR.
+Expected: the roadmap row `| 12 | Distribution: … | 04, 10 | done |` is printed before the push, and the `Release dry run` check goes green on the PR. The dry run verifies that `SUPublicEDKey` is not empty, so Task 4 Step 6 (the owner's Sparkle key) must be done first; until then the check fails with `Info.plist key SUPublicEDKey is empty` and the roadmap row stays `written`.
 
 - [ ] **Step 5: Rehearse with a beta tag after the PR is merged**
 
@@ -2400,7 +2589,7 @@ Then check the artifact on a clean Mac (or a fresh user account): download the D
 
 - [ ] **Step 6: Rehearse a stable release and the update path**
 
-Tag `v0.1.0`, wait for the run, then on the Mac that has `0.1.0-beta.1` installed on the Beta channel run "Check for Updates…". Expected: Sparkle offers `0.1.0`, installs it, relaunches; `brew install --cask samuelbrandani/launchdot/launchdot` on another machine installs `0.1.0`.
+Tag `v0.1.0`, wait for the run, then on the Mac that has `0.1.0-beta.1` installed on the Beta channel run "Check for Updates…". Expected: Sparkle offers `0.1.0` (build number `commits * 100 + 99`, above the beta's `commits * 100 + 1` even on the same commit), installs it, relaunches; `brew install --cask samuelbrandani/launchdot/launchdot` on another machine installs `0.1.0`.
 
 ---
 

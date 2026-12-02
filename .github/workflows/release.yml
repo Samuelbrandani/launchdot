@@ -1,0 +1,128 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      NOTARY_PROFILE: launchdot-notary
+      DEVELOPER_ID_IDENTITY: ${{ vars.DEVELOPER_ID_IDENTITY }}
+      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      GH_TOKEN: ${{ github.token }}
+      LAUNCHDOT_SCAN_BUDGET_MS: "12"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: pages
+
+      - name: Install tooling
+        run: brew install xcodegen
+
+      - name: Run package tests
+        run: swift test
+
+      - name: Prepare signing keychain and notary profile
+        env:
+          CERTIFICATE_P12_BASE64: ${{ secrets.DEVELOPER_ID_CERT_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
+          ASC_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+        run: |
+          keychain_password="$(openssl rand -base64 24)"
+          echo "::add-mask::$keychain_password"
+          export KEYCHAIN_PASSWORD="$keychain_password"
+          export KEYCHAIN_PATH="$RUNNER_TEMP/launchdot-signing.keychain-db"
+          echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          scripts/ci/import-certificate.sh
+          scripts/ci/store-notary-profile.sh
+
+      - name: Build, sign and notarize
+        run: scripts/release.sh
+
+      - name: Export release variables
+        run: cat build/release/release.env >> "$GITHUB_ENV"
+
+      - name: Create the draft GitHub release
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$DMG_PATH" --clobber
+          elif [[ "$CHANNEL" == "beta" ]]; then
+            gh release create "$GITHUB_REF_NAME" "$DMG_PATH" --title "Launchdot $MARKETING_VERSION" --generate-notes --draft --prerelease
+          else
+            gh release create "$GITHUB_REF_NAME" "$DMG_PATH" --title "Launchdot $MARKETING_VERSION" --generate-notes --draft
+          fi
+
+      - name: Generate the appcast
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          mkdir -p appcast-work
+          if [[ -f pages/appcast.xml ]]; then
+            cp pages/appcast.xml appcast-work/appcast.xml
+          fi
+          cp "$DMG_PATH" appcast-work/
+          for tag in $(gh release list --limit 20 --json tagName --jq '.[].tagName'); do
+            gh release download "$tag" --pattern 'Launchdot-*.dmg' --dir appcast-work --skip-existing
+          done
+          gh release view "$GITHUB_REF_NAME" --json body --jq .body > "appcast-work/Launchdot-$MARKETING_VERSION.md"
+          scripts/generate-appcast.sh appcast-work
+
+      - name: Publish the GitHub release
+        run: |
+          if [[ "$CHANNEL" == "beta" ]]; then
+            gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease
+          else
+            gh release edit "$GITHUB_REF_NAME" --draft=false
+          fi
+
+      - name: Publish the appcast to GitHub Pages
+        run: |
+          cp appcast-work/appcast.xml pages/appcast.xml
+          cd pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add appcast.xml
+          git diff --cached --quiet || git commit -m "chore(appcast): publish $GITHUB_REF_NAME"
+          git push origin gh-pages
+
+      - name: Check out the Homebrew tap
+        if: env.CHANNEL == 'stable'
+        uses: actions/checkout@v4
+        with:
+          repository: Samuelbrandani/homebrew-launchdot
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+
+      - name: Bump the cask
+        if: env.CHANNEL == 'stable'
+        run: |
+          mkdir -p tap/Casks
+          scripts/render-cask.sh "$MARKETING_VERSION" "$DMG_SHA256" > tap/Casks/launchdot.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/launchdot.rb
+          git diff --cached --quiet || git commit -m "chore: launchdot $MARKETING_VERSION"
+          git push
+
+      - name: Remove the signing keychain
+        if: always() && env.KEYCHAIN_PATH != ''
+        run: security delete-keychain "$KEYCHAIN_PATH" || true
