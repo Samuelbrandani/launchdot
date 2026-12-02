@@ -16,6 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var model: AppModel!
     private var dotPanel: DotPanelController!
     private var catalogUpdates: Task<Void, Never>?
+    private var notifier: SessionNotifier!
+    private var logPruner: LogPruneScheduler!
+    private var quitCoordinator: QuitCoordinator!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         FontRegistry.registerBundled()
@@ -26,19 +29,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             home: FileManager.default.homeDirectoryForCurrentUser,
             shell: processEnvironment[LaunchEnvironmentKey.shell.rawValue] ?? Self.defaultShell
         )
-        let sessions = SessionStore()
+        let notifier = SessionNotifier(
+            delivery: SystemNotificationCenter(),
+            enabledKinds: { preferences.value(for: SessionPreferences.enabledNotifications) }
+        )
+        let sessions = SessionStore(logDirectory: SessionLogWriter.defaultDirectory, notificationSink: notifier)
         let model = AppModel(
             sessions: sessions,
             preferences: preferences,
             devices: Self.placeholderDevices,
             makeProvider: { FlutterProvider(environment: await environmentStore.current()) }
         )
+        notifier.panelOpen = { [unowned model] in model.presentation == .panel }
         self.preferences = preferences
         self.environmentStore = environmentStore
         self.model = model
+        self.notifier = notifier
+        logPruner = LogPruneScheduler(directory: SessionLogWriter.defaultDirectory)
+        logPruner.start()
+        quitCoordinator = QuitCoordinator(sessions: sessions, prompt: AlertQuitPrompt())
         dotPanel = DotPanelController(model: model)
         rebuildCatalog()
         dotPanel.show()
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        quitCoordinator?.reply(for: sender) ?? .terminateNow
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

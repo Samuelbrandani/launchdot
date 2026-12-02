@@ -56,13 +56,13 @@ public struct PanelView: View {
         case .run:
             RunSectionView(model: model)
         case .sessions:
-            EmptyView()
+            SessionsSectionView(model: model)
         case .devices:
             EmptyView()
         case .processes:
             EmptyView()
         case .log:
-            EmptyView()
+            LogSectionView(model: model)
         }
     }
 
