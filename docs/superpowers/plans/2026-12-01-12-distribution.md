@@ -2381,7 +2381,7 @@ scripts/tests/run-all.sh
 scripts/release.sh --dry-run 2>&1 | tail -2
 swift test 2>&1 | tail -3
 ```
-Expected: shellcheck silent; the test runner prints `PASS appcast_finalizer_test (5 assertions)`, `PASS dmg_test (3 assertions)`, `PASS icon_test (12 assertions)`, `PASS render_cask_test (7 assertions)`, `PASS version_test (9 assertions)`; the dry run ends with `==> dry run complete: ...Launchdot-...dmg`; `swift test` reports `0 failures`.
+Expected: shellcheck silent; the test runner prints `PASS appcast_finalizer_test (5 assertions)`, `PASS dmg_test (3 assertions)`, `PASS icon_test (12 assertions)`, `PASS notarize_test (6 assertions)`, `PASS release_test (6 assertions)`, `PASS render_cask_test (7 assertions)`, `PASS version_test (9 assertions)`; the dry run ends with `==> dry run complete: ...Launchdot-...dmg`; `swift test` reports `0 failures`.
 
 - [ ] **Step 4: Commit and open the PR**
 
