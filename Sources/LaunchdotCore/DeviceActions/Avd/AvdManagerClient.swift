@@ -17,8 +17,20 @@ public struct AvdManagerClient: Sendable {
     }
 
     public func avds() async throws -> [AvdInfo] {
-        let output = try await invoker.run(.avdmanager, ["list", "avd"])
-        return AvdParser.avds(from: output.text)
+        let emulatorNames = try? await invoker.run(.emulator, ["-list-avds"])
+            .text
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.range(of: Self.validNamePattern, options: .regularExpression) != nil }
+        guard let emulatorNames else {
+            let output = try await invoker.run(.avdmanager, ["list", "avd"])
+            return AvdParser.avds(from: output.text)
+        }
+        let detailed = (try? await invoker.run(.avdmanager, ["list", "avd"])).map { AvdParser.avds(from: $0.text) } ?? []
+        let detailsByName = Dictionary(detailed.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        let listedByEmulator = emulatorNames.map { detailsByName[$0] ?? AvdInfo(name: $0) }
+        let emulatorNameSet = Set(emulatorNames)
+        return listedByEmulator + detailed.filter { !emulatorNameSet.contains($0.name) }
     }
 
     public func systemImages() async throws -> [SystemImage] {
