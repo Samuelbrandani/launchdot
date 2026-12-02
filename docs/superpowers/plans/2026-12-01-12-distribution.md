@@ -652,6 +652,10 @@ import LaunchdotUI
 import Observation
 import Sparkle
 
+private enum SparkleInfoKey: String {
+    case publicEDKey = "SUPublicEDKey"
+}
+
 @MainActor
 @Observable
 public final class SparkleUpdateController: UpdateControlling {
@@ -664,7 +668,7 @@ public final class SparkleUpdateController: UpdateControlling {
     public init(preferences: PreferencesStore) {
         let delegate = SparkleDelegate(preferences: preferences)
         let controller = SPUStandardUpdaterController(
-            startingUpdater: true,
+            startingUpdater: Self.hasPublicKey(in: .main),
             updaterDelegate: delegate,
             userDriverDelegate: delegate
         )
@@ -687,8 +691,15 @@ public final class SparkleUpdateController: UpdateControlling {
     public func checkForUpdates() {
         standardController.checkForUpdates(nil)
     }
+
+    static func hasPublicKey(in bundle: Bundle) -> Bool {
+        let value = bundle.object(forInfoDictionaryKey: SparkleInfoKey.publicEDKey.rawValue) as? String
+        return !(value ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 }
 ```
+
+The updater starts only when `SUPublicEDKey` is non-empty. Sparkle decodes an empty key as an invalid EdDSA key, `startUpdater` fails, and `SPUStandardUpdaterController` shows a modal "Unable to Check For Updates" alert one second after every launch, which would also land in the CI idle soak (it launches the Release app). Once Step 6 writes the real key the guard is always true and behaves exactly like `startingUpdater: true`.
 
 - [ ] **Step 5: Wire it into the app delegate and the Settings window**
 
@@ -782,7 +793,7 @@ Expected: ends with `** BUILD SUCCEEDED **`.
 
 - [ ] **Step 8: Manually confirm the settings tab and the check**
 
-Run the app from Xcode, open Settings > Updates. Expected: an "Updates" section with the automatic-check toggle and "Check for Updates…" enabled, above Plan 10's channel picker (Stable/Beta). Clicking it before the appcast exists shows Sparkle's "unable to check for updates" alert (the feed 404s until the first release); that proves the wiring.
+Requires Step 6's public key in `project.yml`; with an empty key the updater is not started and "Check for Updates…" stays disabled. Run the app from Xcode, open Settings > Updates. Expected: an "Updates" section with the automatic-check toggle and "Check for Updates…" enabled, above Plan 10's channel picker (Stable/Beta). Clicking it before the appcast exists shows Sparkle's "unable to check for updates" alert (the feed 404s until the first release); that proves the wiring.
 
 - [ ] **Step 9: Commit**
 
