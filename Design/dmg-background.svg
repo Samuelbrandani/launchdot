@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="400" viewBox="0 0 660 400">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#151927"/>
+      <stop offset="1" stop-color="#08090D"/>
+    </linearGradient>
+  </defs>
+  <rect width="660" height="400" fill="url(#sky)"/>
+  <circle cx="660" cy="200" r="150" fill="#ECEAE4" opacity="0.05"/>
+  <path d="M 262 200 L 398 200" stroke="#8B8E98" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <path d="M 384 186 L 400 200 L 384 214" stroke="#8B8E98" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <text x="330" y="352" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="15" fill="#8B8E98">Drag Launchdot to Applications</text>
+  <circle cx="262" cy="64" r="2" fill="#ECEAE4" opacity="0.7"/>
+  <circle cx="148" cy="108" r="1.5" fill="#ECEAE4" opacity="0.5"/>
+  <circle cx="470" cy="52" r="2" fill="#F2B544" opacity="0.8"/>
+</svg>
