@@ -41,7 +41,7 @@ Set them under Settings > Secrets and variables > Actions of `Samuelbrandani/lau
 | `ASC_API_KEY_ID` | secret | Key ID of that API key |
 | `ASC_API_ISSUER_ID` | secret | Issuer ID shown on the App Store Connect keys page |
 | `SPARKLE_ED_PRIVATE_KEY` | secret | Output of `generate_keys -x <file>`; matches `SUPublicEDKey` in `project.yml` |
-| `HOMEBREW_TAP_TOKEN` | secret | Fine-grained PAT with Contents read/write on `Samuelbrandani/homebrew-launchdot` only |
+| `HOMEBREW_TOKEN` | secret | Fine-grained PAT with Contents read/write on `Samuelbrandani/homebrew-launchdot` only |
 | `DEVELOPER_ID_IDENTITY` | variable | Full certificate name, for example `Developer ID Application: Name (TEAMID)` |
 | `APPLE_TEAM_ID` | variable | 10-character team id |
 

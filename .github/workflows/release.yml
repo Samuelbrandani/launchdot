@@ -108,7 +108,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Samuelbrandani/homebrew-launchdot
-          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          token: ${{ secrets.HOMEBREW_TOKEN }}
           path: tap
 
       - name: Bump the cask

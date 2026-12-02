@@ -121,6 +121,6 @@ These steps need credentials or accounts only the owner has. The names below are
    ```
    Add a README and an empty `Casks/` folder to the new repo. Then create a fine-grained PAT with Contents read and write access to that repository only, and store it:
    ```sh
-   gh secret set HOMEBREW_TAP_TOKEN --repo Samuelbrandani/launchdot
+   gh secret set HOMEBREW_TOKEN --repo Samuelbrandani/launchdot
    ```
 6. **Beta rehearsal.** Once items 1–5 are done, push a `v0.1.0-beta.1` tag and follow `docs/releasing.md`, "Cutting a release".
