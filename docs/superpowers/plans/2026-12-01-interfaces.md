@@ -473,7 +473,7 @@ public enum RunDeviceList {
 }
 public enum ShutdownOutcome: Equatable, Sendable { case completed, timedOut }
 @MainActor public enum BoundedShutdown {
-    public static let defaultBudget: Duration
+    public nonisolated static let defaultBudget: Duration
     @discardableResult public static func run(budget: Duration = defaultBudget, steps: [@Sendable () async -> Void]) -> ShutdownOutcome
 }
 extension QuitPolicy {

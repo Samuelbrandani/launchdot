@@ -8,7 +8,7 @@ public enum ShutdownOutcome: Equatable, Sendable {
 
 @MainActor
 public enum BoundedShutdown {
-    public static let defaultBudget: Duration = .seconds(3)
+    public nonisolated static let defaultBudget: Duration = .seconds(3)
     private static let spinSlice: TimeInterval = 0.01
     private static let attosecondsPerSecond: Double = 1_000_000_000_000_000_000
 
