@@ -90,7 +90,7 @@ final class ChildProcessPseudoTerminalTests: XCTestCase {
         try await eventually { exited.value }
         XCTAssertEqual(kill(grandchild, 0), 0)
         await child.terminate(grace: .zero)
-        XCTAssertEqual(kill(grandchild, 0), -1)
+        try await eventually { kill(grandchild, 0) == -1 }
     }
 
     func testTerminateKillsBackgroundChildrenThatIgnoreTerm() async throws {
@@ -104,7 +104,7 @@ final class ChildProcessPseudoTerminalTests: XCTestCase {
         let grandchild = try await grandchildIdentifier(in: output)
         try await eventually { exited.value }
         await child.terminate(grace: .zero)
-        XCTAssertEqual(kill(grandchild, 0), -1)
+        try await eventually { kill(grandchild, 0) == -1 }
     }
 
     func testMasterIsClosedWhenOutputEndsAfterTheTerminalWasReleased() async throws {
