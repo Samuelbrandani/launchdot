@@ -21,7 +21,6 @@ public enum DotLayout {
     public static let pillSize = CGSize(width: 372, height: 52)
     public static let panelSize = CGSize(width: 360, height: 520)
     public static let panelEdgeGap: CGFloat = 24
-    public static let contentAnimationDuration: TimeInterval = 0.15
     public static let frameSlack: TimeInterval = 1.0 / 60
     public static let shrinkDelay: TimeInterval = max(
         MotionSpring.collapse.token.settlingDuration,

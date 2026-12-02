@@ -7,6 +7,7 @@ import QuartzCore
 public final class DotPanelController {
     private let model: AppModel
     private let screens: any ScreenProviding
+    private let reduceMotion: any ReduceMotionSource
     private let panel = DotPanel()
     private let rootView = DotRootView()
     private let overlay = IdentifyOverlay()
@@ -28,12 +29,13 @@ public final class DotPanelController {
     private var hasShown = false
 
     public convenience init(model: AppModel) {
-        self.init(model: model, screens: SystemScreenProvider())
+        self.init(model: model, screens: SystemScreenProvider(), reduceMotion: WorkspaceReduceMotionSource(workspace: .shared))
     }
 
-    init(model: AppModel, screens: any ScreenProviding) {
+    init(model: AppModel, screens: any ScreenProviding, reduceMotion: any ReduceMotionSource) {
         self.model = model
         self.screens = screens
+        self.reduceMotion = reduceMotion
     }
 
     public func show() {
@@ -47,6 +49,7 @@ public final class DotPanelController {
         hasShown = true
         installContent()
         installModelHooks()
+        observeReduceMotion()
         observeOcclusion()
         coordinator.start()
         trackPresentation()
@@ -81,6 +84,13 @@ public final class DotPanelController {
         model.onPlacementChange = { [weak self] _ in self?.coordinator.placementDidChange() }
         model.onDragChanged = { [weak self] in self?.dragChanged() }
         model.onDragEnded = { [weak self] in self?.dragEnded() }
+    }
+
+    private func observeReduceMotion() {
+        model.reduceMotion = reduceMotion.isReduced
+        reduceMotion.observe { [weak self] reduced in
+            self?.model.reduceMotion = reduced
+        }
     }
 
     private func observeOcclusion() {

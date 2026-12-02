@@ -15,11 +15,15 @@ struct DotContentView: View {
         model.presentation == .panel
     }
 
+    private var presentationAnimation: Animation? {
+        MotionPolicy.treatment(for: model.presentationMotion, reduceMotion: model.reduceMotion).animation
+    }
+
     var body: some View {
         Color.clear
             .overlay(alignment: alignment) { dot }
             .overlay(alignment: alignment) { panel }
-            .animation(.easeOut(duration: DotLayout.contentAnimationDuration), value: model.presentation)
+            .animation(presentationAnimation, value: model.presentation)
             .installDropTarget(model: model)
     }
 
@@ -28,11 +32,11 @@ struct DotContentView: View {
         switch model.presentation {
         case .rest:
             RestDotView(model: model)
-                .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: anchor)))
+                .transition(.chrome(ChromeTransition.kind(for: .rest, reduceMotion: model.reduceMotion), anchor: anchor))
         case .pill:
             PillView(model: model)
                 .padding(DotLayout.insets(for: .pill).edgeInsets(edge: model.edge))
-                .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: anchor)))
+                .transition(.chrome(ChromeTransition.kind(for: .pill, reduceMotion: model.reduceMotion), anchor: anchor))
         case .panel:
             EmptyView()
         }
@@ -43,8 +47,9 @@ struct DotContentView: View {
         if model.isPanelMounted || isPanelVisible {
             PanelView(model: model)
                 .frame(width: DotLayout.panelSize.width, height: DotLayout.panelSize.height)
-                .padding(DotLayout.insets(for: .panel).edgeInsets(edge: model.edge))
+                .scaleEffect(isPanelVisible ? 1 : ChromeTransition.hiddenPanelScale(reduceMotion: model.reduceMotion), anchor: anchor)
                 .opacity(isPanelVisible ? 1 : 0)
+                .padding(DotLayout.insets(for: .panel).edgeInsets(edge: model.edge))
                 .allowsHitTesting(isPanelVisible)
                 .accessibilityHidden(!isPanelVisible)
         }

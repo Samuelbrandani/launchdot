@@ -11,7 +11,12 @@ public final class AppModel {
     public let activity: SessionActivityObserver
     public let devicePanel: DevicesPanelModel
     public var activeSessionID: RunSession.ID?
-    public var presentation: DotPresentation = .rest
+    public var presentation: DotPresentation = .rest {
+        didSet {
+            presentationMotion = MotionIntent.presentationChange(from: oldValue, to: presentation)
+        }
+    }
+    public private(set) var presentationMotion: MotionIntent = .collapse
     public var edge: ScreenEdge = .right
     public private(set) var projects: [RunProjectOption]
     public private(set) var devices: [Device]
