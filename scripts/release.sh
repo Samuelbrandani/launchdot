@@ -112,9 +112,11 @@ plist_value() {
 }
 
 verify_info_plist() {
-  for key in SUFeedURL SUPublicEDKey; do
-    [[ -n "$(plist_value "$key")" ]] || fail "Info.plist key $key is empty; see Task 4 Step 6 of the distribution plan"
-  done
+  [[ -n "$(plist_value SUFeedURL)" ]] || fail "Info.plist key SUFeedURL is empty"
+  if [[ -z "$(plist_value SUPublicEDKey)" ]]; then
+    [[ "$DRY_RUN" == true ]] || fail "Info.plist key SUPublicEDKey is empty; see Task 4 Step 6 of the distribution plan"
+    log "warning: Info.plist key SUPublicEDKey is empty; a real release needs the Sparkle public key (Task 4 Step 6)"
+  fi
   [[ "$(plist_value CFBundleShortVersionString)" == "$MARKETING_VERSION" ]] || fail "CFBundleShortVersionString does not match $MARKETING_VERSION"
   [[ "$(plist_value CFBundleVersion)" == "$BUILD_NUMBER" ]] || fail "CFBundleVersion does not match $BUILD_NUMBER"
   [[ "$(plist_value CFBundleIdentifier)" == "$BUNDLE_ID" ]] || fail "bundle identifier is not $BUNDLE_ID"
