@@ -44,10 +44,6 @@ extension DeviceActionRunner {
 }
 
 extension DeviceActionRunner {
-    func performOnAndroid(_ action: DeviceAction, _ device: Device) async throws -> DeviceActionResult {
-        throw unsupported(action, device)
-    }
-
     func performOnPhysicalIOS(_ action: DeviceAction, _ device: Device) async throws -> DeviceActionResult {
         throw unsupported(action, device)
     }
