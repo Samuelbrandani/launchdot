@@ -74,6 +74,11 @@ public struct DevicesSectionView: View {
         .onChange(of: panel.flutterDeviceIDs) { _, _ in
             Task { await panel.refresh() }
         }
+        .onChange(of: model.presentation) { _, presentation in
+            if presentation == .panel {
+                Task { await panel.refresh() }
+            }
+        }
         .sheet(isPresented: $isCreating) {
             CreateDeviceSheet(toolbox: panel.toolbox) {
                 Task { await panel.refresh() }
