@@ -1,5 +1,10 @@
 import Observation
 
+public struct LogWindow: Equatable, Sendable {
+    public let lines: [String]
+    public let cursor: Int
+}
+
 @MainActor
 @Observable
 public final class SessionLog {
@@ -18,5 +23,12 @@ public final class SessionLog {
         guard !newLines.isEmpty else { return }
         lines.append(contentsOf: newLines)
         totalLineCount += newLines.count
+    }
+
+    public func window(after cursor: Int?, limit: Int) -> LogWindow {
+        let available = lines.elements
+        let oldestCursor = totalLineCount - available.count
+        let startOffset = cursor.map { min(max($0 - oldestCursor, 0), available.count) } ?? 0
+        return LogWindow(lines: Array(available[startOffset...].suffix(limit)), cursor: totalLineCount)
     }
 }
