@@ -52,4 +52,37 @@ final class TelemetryTests: XCTestCase {
         let snapshot = try JSONDecoder().decode(TelemetrySnapshot.self, from: Data(contentsOf: file))
         XCTAssertGreaterThan(snapshot.footprintBytes, 1_000_000)
     }
+
+    func testSignalAfterStopDoesNotTerminateProcess() async throws {
+        let file = temporaryFile()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let reporter = TelemetryReporter(fileURL: file)
+        reporter.start()
+        reporter.stop()
+
+        XCTAssertEqual(kill(getpid(), SIGUSR1), 0)
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertFalse(reporter.isRunning)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    func testConcurrentStartAndStopLeaveConsistentState() async throws {
+        let file = temporaryFile()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let reporter = TelemetryReporter(fileURL: file)
+
+        DispatchQueue.concurrentPerform(iterations: 200) { index in
+            if index.isMultiple(of: 2) { reporter.start() } else { reporter.stop() }
+        }
+        reporter.stop()
+        XCTAssertFalse(reporter.isRunning)
+
+        DispatchQueue.concurrentPerform(iterations: 50) { _ in reporter.start() }
+        XCTAssertTrue(reporter.isRunning)
+        defer { reporter.stop() }
+
+        XCTAssertEqual(kill(getpid(), SIGUSR1), 0)
+        try await eventually { FileManager.default.fileExists(atPath: file.path) }
+    }
 }

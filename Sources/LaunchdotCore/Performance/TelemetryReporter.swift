@@ -7,6 +7,7 @@ public enum TelemetryEnvironment {
 public final class TelemetryReporter: @unchecked Sendable {
     public let fileURL: URL
     private let queue = DispatchQueue(label: "com.samuelbrandani.launchdot.telemetry", qos: .utility)
+    private let lock = NSLock()
     private var source: DispatchSourceSignal?
 
     public init(fileURL: URL) {
@@ -20,22 +21,29 @@ public final class TelemetryReporter: @unchecked Sendable {
         return TelemetryReporter(fileURL: URL(fileURLWithPath: path))
     }
 
+    public var isRunning: Bool {
+        lock.withLock { source != nil }
+    }
+
     public func start() {
-        guard source == nil else { return }
-        signal(SIGUSR1, SIG_IGN)
-        let signalSource = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: queue)
-        let destination = fileURL
-        signalSource.setEventHandler {
-            Self.write(to: destination)
+        lock.withLock {
+            guard source == nil else { return }
+            signal(SIGUSR1, SIG_IGN)
+            let signalSource = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: queue)
+            let destination = fileURL
+            signalSource.setEventHandler {
+                Self.write(to: destination)
+            }
+            signalSource.resume()
+            source = signalSource
         }
-        signalSource.resume()
-        source = signalSource
     }
 
     public func stop() {
-        source?.cancel()
-        source = nil
-        signal(SIGUSR1, SIG_DFL)
+        lock.withLock {
+            source?.cancel()
+            source = nil
+        }
     }
 
     private static func write(to url: URL) {
