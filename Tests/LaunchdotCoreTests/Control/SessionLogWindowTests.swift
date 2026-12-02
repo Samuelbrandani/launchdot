@@ -23,9 +23,21 @@ final class SessionLogWindowTests: XCTestCase {
     func testCursorOlderThanTheBufferReturnsOldestAvailable() {
         let log = makeLog(count: SessionLog.capacity + 5)
         let window = log.window(after: 2, limit: 3)
-        XCTAssertEqual(window.lines, ["l\(SessionLog.capacity + 2)", "l\(SessionLog.capacity + 3)", "l\(SessionLog.capacity + 4)"])
-        XCTAssertEqual(window.cursor, SessionLog.capacity + 5)
-        XCTAssertEqual(log.window(after: 2, limit: SessionLog.capacity * 2).lines.first, "l5")
+        XCTAssertEqual(window, LogWindow(lines: ["l5", "l6", "l7"], cursor: 8))
+        let all = log.window(after: 2, limit: SessionLog.capacity * 2)
+        XCTAssertEqual(all.lines.first, "l5")
+        XCTAssertEqual(all.lines.count, SessionLog.capacity)
+        XCTAssertEqual(all.cursor, SessionLog.capacity + 5)
+    }
+
+    func testMoreNewLinesThanTheLimitAfterACursorArePagedInOrder() {
+        let log = makeLog(count: 10)
+        let first = log.window(after: 2, limit: 3)
+        XCTAssertEqual(first, LogWindow(lines: ["l2", "l3", "l4"], cursor: 5))
+        let second = log.window(after: first.cursor, limit: 3)
+        XCTAssertEqual(second, LogWindow(lines: ["l5", "l6", "l7"], cursor: 8))
+        let third = log.window(after: second.cursor, limit: 3)
+        XCTAssertEqual(third, LogWindow(lines: ["l8", "l9"], cursor: 10))
     }
 
     func testCursorInTheFutureReturnsNothing() {
