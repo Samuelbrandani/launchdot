@@ -11,7 +11,7 @@ private enum RowAction {
 
     var symbol: String {
         switch self {
-        case .reload: return "bolt.fill"
+        case .reload: return "bolt"
         case .restart: return "arrow.clockwise"
         case .stop: return "stop.fill"
         case .openLog: return "doc.text"
@@ -43,6 +43,10 @@ private extension RunStatus {
         case .failed: return "Failed"
         }
     }
+
+    var isBuilding: Bool {
+        self == .starting || self == .building
+    }
 }
 
 @MainActor
@@ -57,27 +61,30 @@ public struct SessionsSectionView: View {
 
     public var body: some View {
         let sessions = model.sessions.sessions
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: ChromeMetrics.rowSpacing) {
             if sessions.isEmpty {
                 Text("No sessions running")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                    .font(Typography.font(.label))
+                    .foregroundStyle(Palette.muted.color)
             } else {
                 ForEach(SessionGrouping.projectsOfferingReloadAll(sessions)) { project in
                     Button("Reload all in \(project.name)") { actions.reloadAll(project) }
                         .buttonStyle(.borderless)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(Typography.font(.label))
+                        .foregroundStyle(Palette.moonlight.color)
                 }
-                LazyVStack(spacing: 2) {
+                LazyVStack(spacing: ChromeMetrics.rowSpacing) {
                     ForEach(sessions) { session in
                         SessionRowView(model: model, session: session, isActive: model.activeSessionID == session.id, actions: actions)
+                            .transition(.chrome(ChromeTransition.rowKind(reduceMotion: model.reduceMotion), anchor: .top))
                     }
                 }
+                .animation(MotionPolicy.treatment(for: .rowChange, reduceMotion: model.reduceMotion).animation, value: sessions.map(\.id))
             }
             if let error = actions.lastError {
                 Text(error)
-                    .font(.system(size: 11))
-                    .foregroundStyle(SessionPalette.eclipse)
+                    .font(Typography.font(.label))
+                    .foregroundStyle(Palette.eclipse.color)
             }
         }
     }
@@ -89,60 +96,72 @@ private struct SessionRowView: View {
     let isActive: Bool
     let actions: SessionActions
 
+    private var rowShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Radius.row, style: .continuous)
+    }
+
+    private var phase: MoonPhase {
+        MoonPhase.aggregate(samples: [MoonPhaseSample(status: session.status, progress: session.buildProgress)])
+    }
+
     var body: some View {
-        HStack(spacing: 8) {
-            SessionStatusGlyph(phase: MoonPhase.aggregate([session.status]), label: session.status.label)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(session.project.name)
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
+        HStack(spacing: ChromeMetrics.rowGap) {
+            MoonGlyphView(phase: phase, label: session.status.label)
+            VStack(alignment: .leading, spacing: 0) {
                 Text("\(session.target.name) · \(session.device.name)")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .font(Typography.font(.body))
+                    .foregroundStyle(Palette.moonlight.color)
+                    .lineLimit(1)
+                Text(session.project.name)
+                    .font(Typography.font(.label))
+                    .foregroundStyle(Palette.muted.color)
                     .lineLimit(1)
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: ChromeMetrics.inlineSpacing)
             trailingStatus
             actionButtons
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
-        .background(isActive ? SessionPalette.selection : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-        .contentShape(Rectangle())
+        .padding(.horizontal, ChromeMetrics.rowHorizontalPadding)
+        .padding(.vertical, ChromeMetrics.rowVerticalPadding)
+        .background(rowShape.fill(SurfacePalette.row.color))
+        .overlay(rowShape.stroke(Palette.moonlight.color(opacity: isActive ? SurfaceOpacity.activeRowStroke : 0), lineWidth: ChromeMetrics.borderWidth))
+        .contentShape(rowShape)
         .onTapGesture { actions.select(session) }
     }
 
     @ViewBuilder
     private var trailingStatus: some View {
-        if session.status.isLive {
-            VStack(alignment: .trailing, spacing: 1) {
+        if session.status.isBuilding {
+            Text(session.status.label.lowercased())
+                .font(Typography.font(.rowMetric))
+                .foregroundStyle(Palette.wax.color)
+        } else if session.status.isLive {
+            VStack(alignment: .trailing, spacing: 0) {
                 Text(session.startedAt, style: .timer)
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(Typography.font(.rowMetric))
+                    .foregroundStyle(Palette.muted.color)
                 SessionMemoryLabel(model: model, sessionID: session.id)
                 if let lastReload = session.lastReload {
-                    HStack(spacing: 2) {
-                        Image(systemName: RowAction.reload.symbol)
-                        Text(ReloadText.describe(lastReload))
-                    }
-                    .font(.system(size: 10))
-                    .foregroundStyle(SessionPalette.wax)
+                    Text(ReloadText.describe(lastReload))
+                        .font(Typography.font(.rowMetric))
+                        .foregroundStyle(Palette.wax.color)
+                        .contentTransition(.numericText())
                 }
             }
         } else if session.status == .failed, let summary = session.failureSummary {
             Text(summary)
-                .font(.system(size: 11))
-                .foregroundStyle(SessionPalette.eclipse)
+                .font(Typography.font(.label))
+                .foregroundStyle(Palette.eclipse.color)
                 .lineLimit(1)
         } else {
             Text(session.status.label)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .font(Typography.font(.label))
+                .foregroundStyle(Palette.muted.color)
         }
     }
 
     private var actionButtons: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             button(.reload, enabled: session.status.canReload) { actions.reload(session) }
             button(.restart, enabled: session.status.canReload) { actions.restart(session) }
             button(.stop, enabled: session.status.isLive) { actions.stop(session) }
@@ -159,9 +178,9 @@ private struct SessionRowView: View {
     private func button(_ action: RowAction, enabled: Bool, perform: @escaping () -> Void) -> some View {
         Button(action: perform) {
             Image(systemName: action.symbol)
-                .frame(width: 20, height: 20)
+                .font(Typography.font(.label))
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.chrome(.quiet, shape: .compact))
         .disabled(!enabled)
         .help(action.help)
         .accessibilityLabel(action.help)

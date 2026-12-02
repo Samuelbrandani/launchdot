@@ -45,18 +45,18 @@ public struct LogSectionView: View {
             header
             LogTextView(surface: surface)
                 .frame(minHeight: Self.minimumHeight, maxHeight: Self.maximumHeight)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .clipShape(RoundedRectangle(cornerRadius: Radius.field, style: .continuous))
                 .overlay {
                     if session == nil {
                         Text("No session selected")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+                            .font(Typography.font(.label))
+                            .foregroundStyle(Palette.muted.color)
                     }
                 }
             if let error = actions.lastError {
                 Text(error)
-                    .font(.system(size: 11))
-                    .foregroundStyle(SessionPalette.eclipse)
+                    .font(Typography.font(.log))
+                    .foregroundStyle(Palette.eclipse.color)
             }
         }
         .task(id: session?.id) { await follow() }
@@ -67,7 +67,7 @@ public struct LogSectionView: View {
         HStack(spacing: 6) {
             TextField("Filter", text: $filterText)
                 .textFieldStyle(.roundedBorder)
-                .font(.system(size: 11))
+                .font(Typography.font(.log))
             iconButton(.copy, enabled: session != nil) { surface.copyToPasteboard() }
             iconButton(.openInTerminal, enabled: session?.logFileURL != nil) {
                 if let session { actions.openLog(session) }

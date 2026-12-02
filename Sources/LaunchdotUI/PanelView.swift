@@ -20,34 +20,53 @@ public enum PanelSection: CaseIterable, Sendable {
 }
 
 public struct PanelView: View {
-    private static let cornerRadius: CGFloat = 14
-
     let model: AppModel
 
     public init(model: AppModel) {
         self.model = model
     }
 
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
+    }
+
+    private var selectedProjectName: String? {
+        model.projects.first { $0.id == model.selection.projectID }?.project.name
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: ChromeMetrics.panelSpacing) {
+                    header
                     ForEach(PanelSection.allCases, id: \.self) { section in
                         sectionView(section)
                     }
                 }
-                .padding(16)
+                .padding(ChromeMetrics.panelPadding)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             footer
         }
-        .background(Palette.night.color)
-        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                .stroke(Palette.muted.color.opacity(0.25), lineWidth: 1)
-        )
+        .font(Typography.font(.body))
+        .foregroundStyle(Palette.moonlight.color)
+        .chromeSurface(shape, opacity: SurfaceOpacity.panel, shadow: .panel)
         .preferredColorScheme(.dark)
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: ChromeMetrics.inlineSpacing) {
+            Text(PanelHeader.title(projectName: selectedProjectName))
+                .font(Typography.font(.panelTitle))
+                .foregroundStyle(Palette.moonlight.color)
+                .lineLimit(1)
+            Spacer(minLength: ChromeMetrics.inlineSpacing)
+            Text(PanelHeader.sessionCount(model.sessions.sessions.count))
+                .font(Typography.font(.label))
+                .foregroundStyle(Palette.muted.color)
+                .contentTransition(.numericText())
+                .animation(MotionPolicy.treatment(for: .valueChange, reduceMotion: model.reduceMotion).animation, value: model.sessions.sessions.count)
+        }
     }
 
     @ViewBuilder
@@ -67,23 +86,21 @@ public struct PanelView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: ChromeMetrics.panelSpacing) {
             Button("Settings…") {
                 NotificationCenter.default.post(name: .launchdotOpenSettings, object: nil)
             }
             .buttonStyle(.plain)
-            .font(Typography.font(.interface, size: 12))
-            .foregroundStyle(Palette.muted.color)
             Spacer()
             Button("Quit") { NSApplication.shared.terminate(nil) }
                 .buttonStyle(.plain)
-                .font(Typography.font(.interface, size: 12))
-                .foregroundStyle(Palette.muted.color)
         }
-        .padding(.horizontal, 16)
-        .frame(height: 36)
+        .font(Typography.font(.label))
+        .foregroundStyle(Palette.muted.color)
+        .padding(.horizontal, ChromeMetrics.panelPadding)
+        .frame(height: ChromeMetrics.footerHeight)
         .overlay(alignment: .top) {
-            Rectangle().fill(Palette.muted.color.opacity(0.2)).frame(height: 1)
+            Rectangle().fill(Palette.line.color).frame(height: ChromeMetrics.borderWidth)
         }
     }
 }

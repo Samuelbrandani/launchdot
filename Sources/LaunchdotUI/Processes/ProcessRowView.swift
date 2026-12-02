@@ -11,18 +11,18 @@ struct ProcessRowView: View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: process.kind.symbolName)
                 .frame(width: 16)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.muted.color)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(process.kind.title)
                         .font(.callout.weight(.medium))
                     Text("PID \(process.id)")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.muted.color)
                 }
                 Text(process.command)
                     .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.muted.color)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(process.command)
@@ -44,7 +44,7 @@ struct ProcessRowView: View {
                     .font(.callout.monospacedDigit())
                 Text(UptimeFormat.string(since: process.startedAt, now: .now))
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.muted.color)
             }
             Button(action: copyPID) {
                 Image(systemName: "doc.on.doc")

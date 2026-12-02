@@ -20,7 +20,7 @@ public struct ProcessesSectionView: View {
             if groups.isEmpty {
                 Text("No Flutter processes running")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.muted.color)
             } else {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     ForEach(groups) { group in
@@ -51,7 +51,7 @@ public struct ProcessesSectionView: View {
             Spacer()
             Text("Flutter total \(MemoryFormat.string(summary.flutterRelatedBytes))")
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.muted.color)
         }
     }
 
@@ -63,7 +63,7 @@ public struct ProcessesSectionView: View {
                 Spacer()
                 Text(MemoryFormat.string(group.residentBytes))
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.muted.color)
             }
             ForEach(group.processes) { process in
                 ProcessRowView(
@@ -88,7 +88,7 @@ public struct ProcessesSectionView: View {
             if let feedback {
                 Text(feedback)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.muted.color)
             }
         }
     }
