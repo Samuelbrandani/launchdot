@@ -45,6 +45,10 @@ public actor CommandRunHandle: RunHandle {
         eventContinuation = continuation
     }
 
+    public nonisolated var processIdentifier: Int32 {
+        process.processIdentifier
+    }
+
     func start() throws {
         let (output, outputContinuation) = AsyncStream.makeStream(of: ProcessOutput.self, bufferingPolicy: .unbounded)
         eventContinuation.yield(.progress("Running \(command)"))
