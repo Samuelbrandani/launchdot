@@ -15,11 +15,12 @@ enum ShellCommand {
         environment: [String: String],
         timeout: Duration
     ) async throws -> String {
+        try Task.checkCancellation()
         let process = Process()
         let pipe = Pipe()
         let collected = LockedData()
         let reachedEndOfOutput = DispatchSemaphore(value: 0)
-        let didTimeOut = LockedFlag()
+        let run = ShellRun()
 
         process.executableURL = shell
         process.arguments = ["-c", command]
@@ -28,7 +29,8 @@ enum ShellCommand {
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
         process.standardInput = FileHandle.nullDevice
-        pipe.fileHandleForReading.readabilityHandler = { handle in
+        let reader = pipe.fileHandleForReading
+        reader.readabilityHandler = { handle in
             let data = handle.availableData
             if data.isEmpty {
                 handle.readabilityHandler = nil
@@ -38,32 +40,98 @@ enum ShellCommand {
             }
         }
 
-        let status: Int32 = try await withCheckedThrowingContinuation { continuation in
-            process.terminationHandler = { finished in
-                DispatchQueue.global(qos: .utility).async {
-                    _ = reachedEndOfOutput.wait(timeout: .now() + eofWait)
-                    continuation.resume(returning: finished.terminationStatus)
+        let status: Int32 = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                process.terminationHandler = { finished in
+                    let status = finished.terminationStatus
+                    DispatchQueue.global(qos: .utility).async {
+                        if reachedEndOfOutput.wait(timeout: .now() + eofWait) == .timedOut {
+                            reader.readabilityHandler = nil
+                            try? reader.close()
+                        }
+                        continuation.resume(returning: status)
+                    }
+                }
+                do {
+                    try process.run()
+                } catch {
+                    reader.readabilityHandler = nil
+                    try? reader.close()
+                    continuation.resume(throwing: error)
+                    return
+                }
+                let identifier = process.processIdentifier
+                let group = getpgid(identifier) == identifier ? identifier : nil
+                run.started(process: identifier, group: group)
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + seconds(of: timeout)) {
+                    if process.isRunning { run.stop(because: .timedOut) }
                 }
             }
-            do {
-                try process.run()
-            } catch {
-                pipe.fileHandleForReading.readabilityHandler = nil
-                continuation.resume(throwing: error)
-                return
-            }
-            let seconds = Double(timeout.components.seconds) + Double(timeout.components.attoseconds) / 1e18
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + seconds) {
-                if process.isRunning {
-                    didTimeOut.set()
-                    process.terminate()
-                }
-            }
+        } onCancel: {
+            run.stop(because: .cancelled)
         }
 
-        if didTimeOut.value { throw ShellCommandError.timedOut }
+        switch run.stopReason {
+        case .cancelled: throw CancellationError()
+        case .timedOut: throw ShellCommandError.timedOut
+        case nil: break
+        }
         guard status == 0 else { throw ShellCommandError.failed(status: status) }
         return String(decoding: collected.value, as: UTF8.self)
+    }
+
+    private static func seconds(of duration: Duration) -> Double {
+        Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+    }
+}
+
+private enum ShellStopReason {
+    case timedOut
+    case cancelled
+}
+
+private final class ShellRun: @unchecked Sendable {
+    private static let termToKillDelay: DispatchTimeInterval = .seconds(5)
+
+    private let lock = NSLock()
+    private var processIdentifier: Int32?
+    private var group: Int32?
+    private var reason: ShellStopReason?
+
+    var stopReason: ShellStopReason? { lock.withLock { reason } }
+
+    func started(process identifier: Int32, group: Int32?) {
+        let pendingStop = lock.withLock { () -> Bool in
+            processIdentifier = identifier
+            self.group = group
+            return reason != nil
+        }
+        if pendingStop { signalAll() }
+    }
+
+    func stop(because stopReason: ShellStopReason) {
+        let shouldSignal = lock.withLock { () -> Bool in
+            guard reason == nil else { return false }
+            reason = stopReason
+            return processIdentifier != nil
+        }
+        if shouldSignal { signalAll() }
+    }
+
+    private func signalAll() {
+        send(SIGTERM)
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.termToKillDelay) { [self] in
+            send(SIGKILL)
+        }
+    }
+
+    private func send(_ signalNumber: Int32) {
+        let (identifier, group) = lock.withLock { (processIdentifier, self.group) }
+        if let group {
+            killpg(group, signalNumber)
+        } else if let identifier {
+            kill(identifier, signalNumber)
+        }
     }
 }
 
@@ -76,15 +144,4 @@ private final class LockedData: @unchecked Sendable {
     }
 
     var value: Data { lock.withLock { data } }
-}
-
-private final class LockedFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var flag = false
-
-    func set() {
-        lock.withLock { flag = true }
-    }
-
-    var value: Bool { lock.withLock { flag } }
 }
