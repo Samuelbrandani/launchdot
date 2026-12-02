@@ -9,7 +9,9 @@ A release is a git tag. Pushing `v1.2.0` (stable) or `v1.3.0-beta.1` (beta) runs
 | `v1.2.0` | stable | release | default channel | yes |
 | `v1.3.0-beta.1`, `v1.3.0-rc.1` | beta | pre-release | `<sparkle:channel>beta</sparkle:channel>` | no |
 
-Tags must match `^v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$`; `scripts/version.sh` rejects anything else. `MARKETING_VERSION` is the tag without the `v`. `CURRENT_PROJECT_VERSION` (Sparkle's comparison key) is the number of commits on the tagged commit's history, so it grows with every release.
+Tags must match `^v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$`; `scripts/version.sh` rejects anything else. `MARKETING_VERSION` is the tag without the `v`. `CURRENT_PROJECT_VERSION` (`CFBundleVersion`, the appcast `sparkle:version` and Sparkle's only comparison key) is `commits * 100 + rank`, where `commits` is the number of commits in the tagged commit's history and `rank` is `N` for `beta.N` (1 to 49), `50 + N` for `rc.N` (1 to 48), `99` for a stable tag and `0` for an untagged dev build. Tagging one commit `v0.1.0-beta.1`, `v0.1.0-rc.1` and then `v0.1.0` yields build numbers ending in 01, 51 and 99 (1201, 1251 and 1299 on the 12th commit), so a promotion on the same commit still moves forward and Sparkle offers it.
+
+When several release tags point at one commit, `scripts/version.sh` builds the tag in `GITHUB_REF_NAME` (set by Actions to the pushed tag). Locally, with no `GITHUB_REF_NAME`, it refuses to guess: run `GITHUB_REF_NAME=v0.1.0 scripts/version.sh`.
 
 Users on the Stable channel see stable items. Users on Beta see stable and beta items (`allowedChannels(for:)` returns `["beta"]`, and items without a channel are always visible).
 
@@ -77,6 +79,10 @@ The app is not sandboxed on purpose: Launchdot spawns the user's `flutter`, `adb
 ## Sparkle signatures by hand
 
 To sign an archive without the workflow: `build/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update Launchdot-1.2.0.dmg` prints `sparkle:edSignature` and `length` for an appcast item. `generate_appcast` does this for every archive in the directory, so the manual path is only a fallback.
+
+## Re-running a failed release
+
+The workflow creates the GitHub release as a draft, generates and signs the appcast, publishes the release, then pushes the appcast and the cask. Every step can be repeated: a re-run uploads the new DMG over the draft's asset (`--clobber`) instead of creating the release again, and the `gh-pages` and tap commits are skipped when nothing changed. After fixing the cause (for example a `SPARKLE_ED_PRIVATE_KEY` that does not match `SUPublicEDKey`), use "Re-run all jobs" on the failed run.
 
 ## Rolling back a bad release
 
