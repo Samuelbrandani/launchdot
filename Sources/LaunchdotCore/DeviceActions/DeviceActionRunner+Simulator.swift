@@ -8,11 +8,14 @@ extension DeviceActionRunner {
             try await simctl.boot(udid: udid)
             try? await simctl.openSimulatorApp(udid: udid)
         case .shutdown:
+            await finishActiveRecording(on: device)
             try await simctl.shutdown(udid: udid)
         case .wipe:
+            await finishActiveRecording(on: device)
             try await simctl.shutdown(udid: udid)
             try await simctl.erase(udid: udid)
         case .delete:
+            await finishActiveRecording(on: device)
             try await simctl.shutdown(udid: udid)
             try await simctl.delete(udid: udid)
         case .screenshot:

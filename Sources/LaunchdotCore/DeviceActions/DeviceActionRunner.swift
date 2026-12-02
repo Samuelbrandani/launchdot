@@ -62,24 +62,38 @@ public struct DeviceActionRunner: Sendable {
         return namer.fileURL(in: outputDirectory, kind: kind, deviceName: device.name, date: now())
     }
 
-    func beginRecording(on device: Device, start: (URL) throws -> ActiveRecording) async throws {
+    func beginRecording(on device: Device, start: @escaping @Sendable (URL) throws -> ActiveRecording) async throws {
         guard await !recordings.isRecording(device.id) else { throw DeviceActionError.alreadyRecording }
         let file = try outputFile(.recording, for: device)
-        let recording = try start(file)
-        await recordings.begin(device.id, recording)
+        try await recordings.begin(device.id) { try start(file) }
     }
 
     func finishRecording(on device: Device) async throws -> URL {
         let recording = try await recordings.end(device.id)
-        if let remoteFile = recording.remoteFile {
+        return try await finish(recording, on: device)
+    }
+
+    func finishActiveRecording(on device: Device) async {
+        guard let recording = await recordings.endIfActive(device.id) else { return }
+        _ = try? await finish(recording, on: device)
+    }
+
+    private func finish(_ recording: ActiveRecording, on device: Device) async throws -> URL {
+        guard let remoteFile = recording.remoteFile else {
+            recording.command.interrupt()
+            await waitForRecordingToEnd(recording.command)
+            return recording.localFile
+        }
+        do {
             try await adb.stopScreenRecording(serial: device.id)
             await waitForRecordingToEnd(recording.command)
             try await adb.pull(serial: device.id, remotePath: remoteFile, to: recording.localFile)
+        } catch {
+            recording.command.terminate()
             try? await adb.remove(serial: device.id, remotePath: remoteFile)
-        } else {
-            recording.command.interrupt()
-            await waitForRecordingToEnd(recording.command)
+            throw error
         }
+        try? await adb.remove(serial: device.id, remotePath: remoteFile)
         return recording.localFile
     }
 

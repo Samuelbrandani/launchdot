@@ -15,14 +15,19 @@ public actor RecordingRegistry {
         recordings[deviceID] != nil
     }
 
-    func begin(_ deviceID: String, _ recording: ActiveRecording) {
-        recordings[deviceID] = recording
+    func begin(_ deviceID: String, start: @Sendable () throws -> ActiveRecording) throws {
+        guard recordings[deviceID] == nil else { throw DeviceActionError.alreadyRecording }
+        recordings[deviceID] = try start()
     }
 
     func end(_ deviceID: String) throws -> ActiveRecording {
-        guard let recording = recordings.removeValue(forKey: deviceID) else {
+        guard let recording = endIfActive(deviceID) else {
             throw DeviceActionError.notRecording
         }
         return recording
+    }
+
+    func endIfActive(_ deviceID: String) -> ActiveRecording? {
+        recordings.removeValue(forKey: deviceID)
     }
 }
