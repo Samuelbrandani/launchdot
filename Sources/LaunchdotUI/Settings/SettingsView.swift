@@ -1,18 +1,24 @@
 import SwiftUI
 
 enum SettingsTab: String, CaseIterable, Identifiable {
+    case general
+    case projects
     case display
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .general: "General"
+        case .projects: "Projects"
         case .display: "Display"
         }
     }
 
     var symbol: String {
         switch self {
+        case .general: "gearshape"
+        case .projects: "folder"
         case .display: "display"
         }
     }
@@ -20,7 +26,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
 struct SettingsView: View {
     let dependencies: SettingsDependencies
-    @State private var selection: SettingsTab = .display
+    @State private var selection: SettingsTab = .general
 
     var body: some View {
         TabView(selection: $selection) {
@@ -36,6 +42,8 @@ struct SettingsView: View {
     @ViewBuilder
     private func content(for tab: SettingsTab) -> some View {
         switch tab {
+        case .general: GeneralSettingsView(dependencies: dependencies)
+        case .projects: ProjectsSettingsView(dependencies: dependencies)
         case .display: DisplaySettingsView(model: dependencies.model)
         }
     }
