@@ -103,6 +103,34 @@ final class DevicesPanelModelTests: XCTestCase {
         XCTAssertTrue(harness.clipboard.files[0].lastPathComponent.hasSuffix(".mp4"))
     }
 
+    func testShutdownEndsTheRecordingInThePanel() async {
+        let harness = makeHarness()
+        await harness.model.perform(.startRecording, on: simulator)
+        XCTAssertTrue(harness.model.recordingDeviceIDs.contains("SIM-1"))
+        await harness.model.perform(.shutdown, on: simulator)
+        XCTAssertFalse(harness.model.recordingDeviceIDs.contains("SIM-1"))
+    }
+
+    func testFailedStopEndsTheRecordingInThePanel() async {
+        let harness = makeHarness { invocation in
+            invocation.commandLine.contains(" pull ") ? .fail("remote object does not exist") : .ok()
+        }
+        await harness.model.perform(.startRecording, on: phone)
+        XCTAssertTrue(harness.model.recordingDeviceIDs.contains("R5CT20ABCDE"))
+        await harness.model.perform(.stopRecording, on: phone)
+        guard case .failed = harness.model.feedback else {
+            return XCTFail("expected a failed stop, got \(String(describing: harness.model.feedback))")
+        }
+        XCTAssertFalse(harness.model.recordingDeviceIDs.contains("R5CT20ABCDE"))
+    }
+
+    func testReplacingTheToolboxForgetsRecordings() async {
+        let harness = makeHarness()
+        await harness.model.perform(.startRecording, on: simulator)
+        harness.model.replaceToolbox(DeviceToolbox(environment: [:], runner: harness.runner, locator: .everythingPresent))
+        XCTAssertTrue(harness.model.recordingDeviceIDs.isEmpty)
+    }
+
     func testDestructiveActionsAskForConfirmation() {
         let harness = makeHarness()
         XCTAssertEqual(harness.model.confirmation(for: .wipe, on: simulator)?.isDestructive, true)

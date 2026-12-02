@@ -87,6 +87,7 @@ public final class DevicesPanelModel {
 
     public func replaceToolbox(_ newToolbox: DeviceToolbox) {
         toolbox = newToolbox
+        recordingDeviceIDs = []
         bundletoolAvailable = newToolbox.isBundletoolAvailable
     }
 
@@ -107,8 +108,10 @@ public final class DevicesPanelModel {
         guard !busyDeviceIDs.contains(device.id) else { return }
         busyDeviceIDs.insert(device.id)
         defer { busyDeviceIDs.remove(device.id) }
+        let toolbox = toolbox
         do {
             let result = try await toolbox.actionRunner(outputDirectory: outputDirectory).perform(action, on: device)
+            await syncRecordingState(of: device, in: toolbox)
             recordSuccess(of: action, on: device)
             switch result {
             case .file(let url):
@@ -121,6 +124,7 @@ public final class DevicesPanelModel {
                 await refresh()
             }
         } catch {
+            await syncRecordingState(of: device, in: toolbox)
             feedback = .failed(error.localizedDescription)
         }
     }
@@ -191,16 +195,22 @@ public final class DevicesPanelModel {
 
     private func recordSuccess(of action: DeviceAction, on device: Device) {
         switch action {
-        case .startRecording:
-            recordingDeviceIDs.insert(device.id)
-        case .stopRecording:
-            recordingDeviceIDs.remove(device.id)
         case .openDeepLink(let url):
             history.recordDeepLink(url, projectID: projectID())
         case .setLocation(let latitude, let longitude):
             history.recordLocation(SavedLocation(latitude: latitude, longitude: longitude), projectID: projectID())
         default:
             break
+        }
+    }
+
+    private func syncRecordingState(of device: Device, in actionToolbox: DeviceToolbox) async {
+        let recording = await actionToolbox.recordings.isRecording(device.id)
+        guard actionToolbox.recordings === toolbox.recordings else { return }
+        if recording {
+            recordingDeviceIDs.insert(device.id)
+        } else {
+            recordingDeviceIDs.remove(device.id)
         }
     }
 
