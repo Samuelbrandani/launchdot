@@ -42,9 +42,3 @@ extension DeviceActionRunner {
         return .done
     }
 }
-
-extension DeviceActionRunner {
-    func performOnPhysicalIOS(_ action: DeviceAction, _ device: Device) async throws -> DeviceActionResult {
-        throw unsupported(action, device)
-    }
-}
