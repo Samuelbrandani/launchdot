@@ -3,6 +3,13 @@ import Foundation
 private struct ScanJob: Sendable {
     let folder: URL
     let maxDepth: Int
+    let underDetectedCommand: Bool
+
+    init(folder: URL, maxDepth: Int, underDetectedCommand: Bool = false) {
+        self.folder = folder
+        self.maxDepth = maxDepth
+        self.underDetectedCommand = underDetectedCommand
+    }
 }
 
 private struct SubtreeScan: Sendable {
@@ -127,7 +134,18 @@ public actor ProjectCatalog {
             maxDepth: scanDepth
         )
         guard !plans.isEmpty else { return }
-        await replaceSubtrees(of: plans.map { ScanJob(folder: $0.folder, maxDepth: $0.remainingDepth) })
+        await replaceSubtrees(of: plans.map {
+            ScanJob(folder: $0.folder, maxDepth: $0.remainingDepth, underDetectedCommand: isBelowDetectedCommand($0.folder.path))
+        })
+    }
+
+    private func isBelowDetectedCommand(_ path: String) -> Bool {
+        var candidate = (path as NSString).deletingLastPathComponent
+        while candidate.count > 1 {
+            if byFolder[candidate]?.areDetectedCommands == true { return true }
+            candidate = (candidate as NSString).deletingLastPathComponent
+        }
+        return false
     }
 
     private func scanAll() async {
@@ -171,7 +189,7 @@ public actor ProjectCatalog {
             var scans: [SubtreeScan] = []
             for job in jobs {
                 guard !Task.isCancelled else { break }
-                let results = await scanner.scan(root: job.folder, maxDepth: job.maxDepth)
+                let results = await scanner.scan(root: job.folder, maxDepth: job.maxDepth, underDetectedCommand: job.underDetectedCommand)
                 scans.append(SubtreeScan(folder: job.folder, results: results))
             }
             return scans

@@ -6,7 +6,8 @@ final class ProjectCatalogTests: XCTestCase {
         _ temp: TempDirectory,
         roots: [String] = ["ws"],
         extras: [String] = [],
-        depth: Int = 4
+        depth: Int = 4,
+        detectors: [any ProjectDetector] = [MarkerDetector()]
     ) throws -> ProjectCatalog {
         for root in roots {
             try temp.makeDirectory(root)
@@ -14,7 +15,7 @@ final class ProjectCatalogTests: XCTestCase {
         return ProjectCatalog(
             roots: roots.map { temp.path($0) },
             extraProjects: extras.map { temp.path($0) },
-            detectors: [MarkerDetector()],
+            detectors: detectors,
             cacheURL: temp.path("cache/catalog.json"),
             scanDepth: depth
         )
@@ -236,6 +237,26 @@ final class ProjectCatalogTests: XCTestCase {
 
         let names = await catalog.entries.map(\.project.name)
         XCTAssertEqual(names, ["fresh", "keep"])
+    }
+
+    func testRescanBelowADetectedCommandFolderHidesANewCommandFolderLikeTheFullScan() async throws {
+        let manifest = #"{"name":"site","devDependencies":{"vite":"^5.4.0"}}"#
+        let temp = try TempDirectory()
+        try temp.write("ws/web/package.json", manifest)
+        try temp.flutterProject("ws/web/apps/mobile")
+        let catalog = try makeCatalog(temp, detectors: ProviderRouter.detectors)
+        await catalog.scan()
+        let before = await Set(catalog.entries.map(\.project.root.lastPathComponent))
+        XCTAssertEqual(before, ["mobile", "web"] as Set)
+
+        try temp.remove("ws/web/apps/mobile")
+        try temp.write("ws/web/apps/mobile/package.json", manifest)
+        await catalog.handle(changes: [
+            ChangeEvent(path: temp.path("ws/web/apps/mobile/package.json").path, isDirectory: false)
+        ])
+
+        let after = await catalog.entries.map(\.project.root.lastPathComponent)
+        XCTAssertEqual(after, ["web"])
     }
 
     func testRootRescanKeepsExtraProjectDeeperThanScanDepth() async throws {

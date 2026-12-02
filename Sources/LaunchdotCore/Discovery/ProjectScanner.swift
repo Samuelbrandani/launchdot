@@ -16,7 +16,13 @@ struct FolderResult: Sendable {
     let failure: ConfigFailure?
 
     var isDetectedCommand: Bool {
-        failure == nil && !projects.isEmpty && projects.allSatisfy { $0.source == .detected && $0.project.provider == .command }
+        failure == nil && projects.areDetectedCommands
+    }
+}
+
+extension Array where Element == DetectedProject {
+    var areDetectedCommands: Bool {
+        !isEmpty && allSatisfy { $0.source == .detected && $0.project.provider == .command }
     }
 }
 
@@ -26,10 +32,10 @@ struct ProjectScanner: Sendable {
 
     let detectors: [any ProjectDetector]
 
-    func scan(root: URL, maxDepth: Int) async -> [FolderResult] {
+    func scan(root: URL, maxDepth: Int, underDetectedCommand rootUnderDetectedCommand: Bool = false) async -> [FolderResult] {
         var results: [FolderResult] = []
         var pending: [(folder: URL, depth: Int, underDetectedCommand: Bool)] = [
-            (URL(fileURLWithPath: root.path, isDirectory: true), 0, false)
+            (URL(fileURLWithPath: root.path, isDirectory: true), 0, rootUnderDetectedCommand)
         ]
         while !Task.isCancelled, let (folder, depth, underDetectedCommand) = pending.popLast() {
             var descendsUnderCommand = underDetectedCommand
