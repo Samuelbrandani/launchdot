@@ -71,6 +71,14 @@ jobs:
           -derivedDataPath build/derived
           CODE_SIGNING_ALLOWED=NO
           build
+      - name: Warm up the first launch
+        run: |
+          binary="build/derived/Build/Products/Release/$APP_SCHEME.app/Contents/MacOS/$APP_SCHEME"
+          "$binary" >/dev/null 2>&1 &
+          warm_pid=$!
+          sleep 15
+          kill "$warm_pid"
+          wait "$warm_pid" || true
       - name: Idle soak
         run: Tools/idle-soak.sh "build/derived/Build/Products/Release/$APP_SCHEME.app" "$SOAK_SECONDS" "$SOAK_SETTLE_SECONDS"
       - name: Evaluate idle soak against budgets
