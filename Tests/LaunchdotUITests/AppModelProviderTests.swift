@@ -15,33 +15,40 @@ final class AppModelProviderTests: XCTestCase {
     private let iPhone = Device(id: "sim-1", name: "iPhone 17", platform: .ios, kind: .simulator)
 
     private func makeModel(resolveProvider: @escaping @MainActor (Project) async throws -> any Provider) -> AppModel {
-        AppModel(
+        let listed = [iPhone]
+        return AppModel(
             sessions: SessionStore(),
             preferences: PreferencesStore(defaults: UserDefaults(suiteName: "launchdot.tests.\(UUID().uuidString)")!),
             projects: [flutterApp, webApp],
             devices: [iPhone],
-            resolveProvider: resolveProvider
+            resolveProvider: resolveProvider,
+            listCommandDevices: { _ in listed }
         )
     }
 
-    func testRunSelectedResolvesTheProviderForTheSelectedProject() async {
+    private func selectSite(in model: AppModel) async throws {
+        model.selectProject("/tmp/site")
+        try await eventually { await MainActor.run { model.resolvedChoice?.project.id == "/tmp/site" } }
+    }
+
+    func testRunSelectedResolvesTheProviderForTheSelectedProject() async throws {
         let asked = LockedValue<[String]>([])
         let provider = FakeProvider(handles: [FakeRunHandle()])
         let model = makeModel { project in
             asked.mutate { $0.append(project.id) }
             return provider
         }
-        model.selectProject("/tmp/site")
+        try await selectSite(in: model)
         await model.runSelected()
         XCTAssertEqual(asked.value, ["/tmp/site"])
         XCTAssertEqual(model.sessions.sessions.first?.project.provider, .command)
         XCTAssertNil(model.lastErrorMessage)
     }
 
-    func testAFailedResolutionStartsNoSessionAndShowsTheReason() async {
+    func testAFailedResolutionStartsNoSessionAndShowsTheReason() async throws {
         let failure = ProviderRouterError.noCommandConfiguration(projectName: "site")
         let model = makeModel { _ in throw failure }
-        model.selectProject("/tmp/site")
+        try await selectSite(in: model)
         await model.runSelected()
         XCTAssertTrue(model.sessions.sessions.isEmpty)
         XCTAssertNil(model.activeSessionID)
