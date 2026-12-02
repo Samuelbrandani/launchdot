@@ -142,9 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func applyDiscoveryInterest(_ wish: DiscoveryWish) {
-        let wanted = wish.panelOpen
-            ? wish.project.map { FlutterSDK(project: $0, home: FileManager.default.homeDirectoryForCurrentUser) }
-            : nil
+        let wanted = wish.sdk(home: FileManager.default.homeDirectoryForCurrentUser)
         guard wanted != discoverySDK else { return }
         if let current = discoverySDK {
             deviceCatalog.setInterest(.panelOpen, active: false, sdk: current)
@@ -163,9 +161,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return roots
     }
-}
-
-private struct DiscoveryWish {
-    let panelOpen: Bool
-    let project: Project?
 }
