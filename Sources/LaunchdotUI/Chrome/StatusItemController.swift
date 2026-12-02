@@ -9,7 +9,7 @@ public final class StatusItemController: NSObject, NSMenuDelegate {
     private let commands: AppCommands
     private var statusItem: NSStatusItem?
     private var renderedGlyph: MoonGlyph?
-    private var isTracking = false
+    private var phaseLoop: ObservationLoop<MoonPhase>?
     private var cancellable: AnyCancellable?
 
     private let runLastItem = NSMenuItem()
@@ -24,6 +24,9 @@ public final class StatusItemController: NSObject, NSMenuDelegate {
         self.model = model
         self.commands = commands
         super.init()
+        phaseLoop = ObservationLoop(read: { [unowned model] in model.moonPhase }) { [weak self] phase in
+            self?.render(phase)
+        }
         apply(commands.chrome.visibility)
         cancellable = commands.chrome.$visibility.sink { [weak self] visibility in
             self?.apply(visibility)
@@ -44,26 +47,15 @@ public final class StatusItemController: NSObject, NSMenuDelegate {
         item.menu = makeMenu()
         statusItem = item
         renderedGlyph = nil
-        isTracking = true
-        trackPhase()
+        phaseLoop?.start()
     }
 
     private func remove() {
-        isTracking = false
+        phaseLoop?.stop()
         guard let item = statusItem else { return }
         NSStatusBar.system.removeStatusItem(item)
         statusItem = nil
         renderedGlyph = nil
-    }
-
-    private func trackPhase() {
-        guard isTracking else { return }
-        let phase = withObservationTracking {
-            model.moonPhase
-        } onChange: { [weak self] in
-            Task { @MainActor in self?.trackPhase() }
-        }
-        render(phase)
     }
 
     private func render(_ phase: MoonPhase) {
