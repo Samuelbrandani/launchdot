@@ -49,7 +49,8 @@ public enum TextStyle: CaseIterable, Sendable {
 
     public var weight: Font.Weight {
         switch self {
-        case .panelTitle, .pillTitle, .button, .badge: return .semibold
+        case .panelTitle: return .bold
+        case .pillTitle, .button, .badge: return .semibold
         case .sectionTitle: return .medium
         case .body, .label, .metric, .rowMetric, .log: return .regular
         }

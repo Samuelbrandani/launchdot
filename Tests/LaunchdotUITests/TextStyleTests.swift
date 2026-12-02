@@ -2,10 +2,10 @@ import XCTest
 @testable import LaunchdotUI
 
 final class TextStyleTests: XCTestCase {
-    func testPanelTitleIsSpaceGroteskSemibold17() {
+    func testPanelTitleIsSpaceGroteskBold17() {
         XCTAssertEqual(TextStyle.panelTitle.family, .display)
         XCTAssertEqual(TextStyle.panelTitle.size, 17)
-        XCTAssertEqual(TextStyle.panelTitle.weight, .semibold)
+        XCTAssertEqual(TextStyle.panelTitle.weight, .bold)
     }
 
     func testPillTitleIsInterSemibold15() {
