@@ -14,14 +14,18 @@ public final class HotkeyManager {
         self.init(model: model, commands: AppCommands(model: model))
     }
 
-    public init(model: AppModel, commands: AppCommands) {
-        self.commands = commands
-        preferences = model.preferences
+    public convenience init(model: AppModel, commands: AppCommands) {
         let registrar = CarbonHotkeyRegistrar()
-        registry = HotkeyRegistry(registrar: registrar)
+        self.init(preferences: model.preferences, commands: commands, registrar: registrar)
         registrar.onPressed = { [weak self] hotkeyID in
             self?.handle(hotkeyID: hotkeyID)
         }
+    }
+
+    init(preferences: PreferencesStore, commands: AppCommands, registrar: any HotkeyRegistrar) {
+        self.commands = commands
+        self.preferences = preferences
+        registry = HotkeyRegistry(registrar: registrar)
         apply(preferences.value(for: ShortcutPreferences.bindings))
     }
 
@@ -44,7 +48,7 @@ public final class HotkeyManager {
         apply(preferences.value(for: ShortcutPreferences.bindings))
     }
 
-    private func handle(hotkeyID: UInt32) {
+    func handle(hotkeyID: UInt32) {
         guard !isSuspended, let action = ShortcutAction(hotkeyID: hotkeyID) else { return }
         commands.perform(action)
     }
