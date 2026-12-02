@@ -212,11 +212,11 @@ run_release() {
 }
 
 main() {
-  require_command xcodegen
-  require_command xcodebuild
   if [[ "$DRY_RUN" == false ]]; then
     require_release_environment
   fi
+  require_command xcodegen
+  require_command xcodebuild
   configure_signing
   generate_project
   archive_app
