@@ -8,7 +8,7 @@ ROOT="$(cd "$SCRIPTS/.." && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-xmllint --noout "$ROOT/Design/AppIcon.svg" "$ROOT/Design/AppIcon-small.svg" "$ROOT/Design/dmg-background.svg" "$ROOT/Design/readme-hero.svg"
+xmllint --noout "$ROOT/Design/AppIcon.svg" "$ROOT/Design/AppIcon-small.svg" "$ROOT/Design/dmg-background.svg" "$ROOT/Design/readme-hero.svg" "$ROOT/Design/readme-palette.svg"
 ASSERTIONS=$((ASSERTIONS + 1))
 
 "$SCRIPTS/render-assets.sh" "$WORK/appiconset" "$WORK/dmg-background.png" "$WORK/readme-hero.png"
