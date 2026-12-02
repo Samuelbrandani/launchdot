@@ -97,7 +97,7 @@ public final class LiveControlHandler: ControlHandler {
         let last = sources.lastSelection(detected.project)
         let target = try ControlResolver.target(reference: parameters.target, in: detected, last: last)
         let device = try await bootedDevice(reference: parameters.device, preferredID: last?.deviceId)
-        guard let provider = await sources.provider(detected.project) else {
+        guard let provider = try await sources.provider(detected.project) else {
             throw ControlError(.unsupported, "No provider is available for \(detected.project.provider.rawValue) projects.")
         }
         let session = try await sessions.start(project: detected.project, target: target, device: device, provider: provider)

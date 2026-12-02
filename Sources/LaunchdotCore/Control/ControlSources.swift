@@ -3,7 +3,7 @@ import Foundation
 public struct ControlSources: Sendable {
     public var projects: @Sendable () async -> [DetectedProject]
     public var devices: @Sendable () async -> [Device]
-    public var provider: @Sendable (Project) async -> (any Provider)?
+    public var provider: @Sendable (Project) async throws -> (any Provider)?
     public var lastSelection: @Sendable (Project) -> LastSelection?
     public var rememberSelection: @Sendable (Project, Target, Device) -> Void
     public var activeSessionID: @MainActor @Sendable () -> UUID?
@@ -13,7 +13,7 @@ public struct ControlSources: Sendable {
     public init(
         projects: @escaping @Sendable () async -> [DetectedProject],
         devices: @escaping @Sendable () async -> [Device],
-        provider: @escaping @Sendable (Project) async -> (any Provider)?,
+        provider: @escaping @Sendable (Project) async throws -> (any Provider)?,
         lastSelection: @escaping @Sendable (Project) -> LastSelection?,
         rememberSelection: @escaping @Sendable (Project, Target, Device) -> Void,
         activeSessionID: @escaping @MainActor @Sendable () -> UUID?,
