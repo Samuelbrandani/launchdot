@@ -32,12 +32,14 @@ public actor ProjectCatalog {
     private var byFolder: [String: [DetectedProject]]
     private var failuresByFolder: [String: ConfigFailure] = [:]
     private var snapshot: [DetectedProject]
+    private var overrides: ProjectOverrides
+    private var published: [DetectedProject]
     private var continuations: [UUID: AsyncStream<[DetectedProject]>.Continuation] = [:]
     private var tail: Task<Void, Never>?
     private static let watchLatency: TimeInterval = 2.0
     private var watcher: FSEventsWatcher?
 
-    public init(roots: [URL], extraProjects: [URL], detectors: [any ProjectDetector], cacheURL: URL, scanDepth: Int) {
+    public init(roots: [URL], extraProjects: [URL], detectors: [any ProjectDetector], cacheURL: URL, scanDepth: Int, overrides: ProjectOverrides = .empty) {
         self.roots = roots.map(Self.normalized)
         self.extraFolders = extraProjects.map(Self.normalized)
         self.detectors = detectors
@@ -46,9 +48,17 @@ public actor ProjectCatalog {
         let cached = CatalogCache.load(from: cacheURL)
         self.byFolder = Dictionary(grouping: cached, by: { $0.project.root.path })
         self.snapshot = Self.sorted(cached)
+        self.overrides = overrides
+        self.published = overrides.applied(to: self.snapshot)
     }
 
-    public var entries: [DetectedProject] { snapshot }
+    public var entries: [DetectedProject] { published }
+
+    public func setOverrides(_ overrides: ProjectOverrides) {
+        guard overrides != self.overrides else { return }
+        self.overrides = overrides
+        publish()
+    }
 
     public var configFailures: [ConfigFailure] {
         failuresByFolder.values.sorted { $0.folder.path < $1.folder.path }
@@ -57,7 +67,7 @@ public actor ProjectCatalog {
     public func updates() -> AsyncStream<[DetectedProject]> {
         let id = UUID()
         let (stream, continuation) = AsyncStream.makeStream(of: [DetectedProject].self, bufferingPolicy: .bufferingNewest(1))
-        continuation.yield(snapshot)
+        continuation.yield(published)
         continuations[id] = continuation
         continuation.onTermination = { [weak self] _ in
             Task { await self?.removeContinuation(id) }
@@ -224,8 +234,15 @@ public actor ProjectCatalog {
         guard updated != snapshot else { return }
         snapshot = updated
         CatalogCache.store(updated, to: cacheURL)
+        publish()
+    }
+
+    private func publish() {
+        let visible = overrides.applied(to: snapshot)
+        guard visible != published else { return }
+        published = visible
         for continuation in continuations.values {
-            continuation.yield(updated)
+            continuation.yield(visible)
         }
     }
 

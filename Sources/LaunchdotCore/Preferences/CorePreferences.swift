@@ -15,6 +15,7 @@ public enum CorePreferences {
     public static let extraProjects = PreferenceKey<[URL]>(name: "core.extraProjects", defaultValue: [])
     public static let scanDepth = PreferenceKey<Int>(name: "core.scanDepth", defaultValue: 4)
     public static let lastSelection = PreferenceKey<[String: LastSelection]>(name: "core.lastSelection", defaultValue: [:])
+    public static let projectOverrides = PreferenceKey<ProjectOverrides>(name: "core.projectOverrides", defaultValue: .empty)
 }
 
 extension PreferencesStore {
