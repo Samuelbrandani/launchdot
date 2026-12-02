@@ -1,5 +1,15 @@
 import LaunchdotCore
 
+public struct MoonPhaseSample: Equatable, Sendable {
+    public let status: RunStatus
+    public let progress: Double?
+
+    public init(status: RunStatus, progress: Double?) {
+        self.status = status
+        self.progress = progress
+    }
+}
+
 public enum MoonPhase: Equatable, Sendable {
     case new
     case waxing(progress: Double?)
@@ -7,19 +17,27 @@ public enum MoonPhase: Equatable, Sendable {
     case blood
 
     public static func aggregate(_ statuses: [RunStatus]) -> MoonPhase {
+        aggregate(samples: statuses.map { MoonPhaseSample(status: $0, progress: nil) })
+    }
+
+    public static func aggregate(samples: [MoonPhaseSample]) -> MoonPhase {
         var result = MoonPhase.new
-        for status in statuses {
-            let candidate = MoonPhase(status)
+        for sample in samples {
+            let candidate = MoonPhase(sample)
             if candidate.urgency > result.urgency {
                 result = candidate
+            } else if case .waxing(let current) = result, case .waxing(let incoming) = candidate {
+                result = .waxing(progress: merged(current, incoming))
             }
         }
         return result
     }
 
-    init(_ status: RunStatus) {
-        switch status {
-        case .starting, .building, .reloading:
+    init(_ sample: MoonPhaseSample) {
+        switch sample.status {
+        case .building:
+            self = .waxing(progress: sample.progress)
+        case .starting, .reloading:
             self = .waxing(progress: nil)
         case .running:
             self = .full
@@ -28,6 +46,11 @@ public enum MoonPhase: Equatable, Sendable {
         case .failed:
             self = .blood
         }
+    }
+
+    private static func merged(_ current: Double?, _ incoming: Double?) -> Double? {
+        guard let current, let incoming else { return nil }
+        return min(current, incoming)
     }
 
     private var urgency: Int {

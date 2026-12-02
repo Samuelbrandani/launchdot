@@ -103,7 +103,7 @@ public final class AppModel {
     }
 
     public var moonPhase: MoonPhase {
-        MoonPhase.aggregate(sessions.sessions.map(\.status))
+        MoonPhase.aggregate(samples: sessions.sessions.map { MoonPhaseSample(status: $0.status, progress: $0.buildProgress) })
     }
 
     public var pillContent: PillContent {
