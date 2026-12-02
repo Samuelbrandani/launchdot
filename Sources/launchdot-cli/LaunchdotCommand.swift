@@ -8,6 +8,10 @@ struct LaunchdotCommand: AsyncParsableCommand {
         commandName: "launchdot",
         abstract: "Control Launchdot from the terminal.",
         version: versionString,
-        subcommands: []
+        subcommands: [
+            Projects.self, Devices.self, Sessions.self, Run.self,
+            Reload.self, Restart.self, Stop.self, Log.self,
+            Screenshot.self, Link.self, Boot.self, Mcp.self
+        ]
     )
 }
