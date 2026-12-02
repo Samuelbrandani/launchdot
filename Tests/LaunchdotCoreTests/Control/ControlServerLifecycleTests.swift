@@ -57,6 +57,24 @@ final class ControlServerLifecycleTests: XCTestCase {
         } catch {}
     }
 
+    func testStoppingALifecycleWhoseStartFailedLeavesTheLiveSocketAlone() async throws {
+        let directory = try makeDirectory()
+        let live = ControlServer(socketURL: directory.socketURL, handler: FakeControlHandler())
+        try await live.start()
+        let failed = expectation(description: "start fails")
+        let lifecycle = ControlServerLifecycle(
+            socketURL: directory.socketURL,
+            makeHandler: { FakeControlHandler() },
+            onStartFailure: { _ in failed.fulfill() }
+        )
+        lifecycle.start()
+        await fulfillment(of: [failed], timeout: 5)
+        await lifecycle.stop()?.value
+        let answered = await eventuallyAnswers(directory.socketURL)
+        await live.stop()
+        XCTAssertTrue(answered)
+    }
+
     func testStopWithoutStartIsANoOp() throws {
         let directory = try makeDirectory()
         let lifecycle = makeLifecycle(directory)

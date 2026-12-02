@@ -1,4 +1,3 @@
-import Darwin
 import Dispatch
 import Foundation
 
@@ -44,7 +43,6 @@ public final class ControlServerLifecycle {
         let pending = startTask
         startTask = nil
         pending?.cancel()
-        Darwin.unlink(socketURL.path)
         return Task.detached {
             await pending?.value
             await server.stop()
