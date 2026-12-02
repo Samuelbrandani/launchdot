@@ -6,6 +6,7 @@ import OSLog
 @MainActor
 final class ControlBootstrap {
     private static let deviceSettleDelay: Duration = .milliseconds(1_500)
+    private static let quitStopTimeout: DispatchTimeInterval = .seconds(2)
     private static let logger = Logger(subsystem: ControlPaths.appBundleIdentifier, category: "control")
 
     private let model: AppModel
@@ -13,7 +14,7 @@ final class ControlBootstrap {
     private let deviceCatalog: DeviceCatalog
     private let environmentStore: EnvironmentStore
     private let controlInterest = InterestRefCount<FlutterSDK>()
-    private var server: ControlServer?
+    private var lifecycle: ControlServerLifecycle?
 
     init(
         model: AppModel,
@@ -28,23 +29,23 @@ final class ControlBootstrap {
     }
 
     func start() {
-        let handler = LiveControlHandler(sessions: model.sessions, sources: makeSources())
-        let server = ControlServer(socketURL: ControlPaths.socketURL(), handler: handler)
-        self.server = server
-        Task {
-            do {
-                try await server.start()
-            } catch {
+        guard lifecycle == nil else { return }
+        let lifecycle = ControlServerLifecycle(
+            socketURL: ControlPaths.socketURL(),
+            makeHandler: { [unowned self] in
+                LiveControlHandler(sessions: self.model.sessions, sources: self.makeSources())
+            },
+            onStartFailure: { error in
                 Self.logger.error("Control server failed to start: \(error.localizedDescription)")
             }
-        }
+        )
+        self.lifecycle = lifecycle
+        lifecycle.start()
     }
 
     func stop() {
-        guard let server else { return }
-        self.server = nil
-        Darwin.unlink(ControlPaths.socketURL().path)
-        Task { await server.stop() }
+        lifecycle?.stopAndWait(timeout: Self.quitStopTimeout)
+        lifecycle = nil
     }
 
     private func makeSources() -> ControlSources {
@@ -62,9 +63,7 @@ final class ControlBootstrap {
                 preferences.set(selections, for: CorePreferences.lastSelection)
             },
             activeSessionID: { [weak model] in model?.activeSessionID },
-            supports: { [weak self] action, device in
-                MainActor.assumeIsolated { self?.actionRunner().supports(action, on: device) ?? false }
-            },
+            supports: { action, device in DeviceActionSupport.supports(action, on: device) },
             perform: { [weak self] action, device in
                 guard let runner = await self?.actionRunner() else { throw CancellationError() }
                 return try await runner.perform(action, on: device)
