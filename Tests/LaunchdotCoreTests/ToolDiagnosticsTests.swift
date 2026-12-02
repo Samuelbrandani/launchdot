@@ -64,10 +64,16 @@ final class ToolDiagnosticsTests: XCTestCase {
     func testDisabledFeaturesAggregatesUniqueInOrder() {
         let reports = ToolDiagnostics.evaluate(environment: [:], files: FakeFiles(executables: ["/usr/bin/xcrun"]))
         let disabled = ToolDiagnostics.disabledFeatures(in: reports)
-        XCTAssertEqual(Set(disabled).count, disabled.count)
-        XCTAssertTrue(disabled.contains(.runFlutterProjects))
-        XCTAssertTrue(disabled.contains(.aabInstall))
-        XCTAssertFalse(disabled.contains(.iosSimulators))
+        XCTAssertEqual(disabled, [
+            .runFlutterProjects,
+            .flutterDevices,
+            .fvmPinnedSDK,
+            .androidDeviceActions,
+            .androidInstall,
+            .androidEmulatorBoot,
+            .androidEmulatorManagement,
+            .aabInstall,
+        ])
     }
 
     func testFileManagerCheckerRejectsDirectoriesAndNonExecutables() throws {
