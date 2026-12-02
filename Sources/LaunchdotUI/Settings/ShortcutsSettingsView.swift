@@ -19,6 +19,14 @@ final class ShortcutsSettingsModel: ObservableObject {
         commit(next)
     }
 
+    func setRecording(_ isRecording: Bool) {
+        if isRecording {
+            hotkeys.suspend()
+        } else {
+            hotkeys.resume()
+        }
+    }
+
     func resetToDefaults() {
         commit(ShortcutPreferences.bindings.defaultValue)
     }
@@ -48,7 +56,11 @@ struct ShortcutsSettingsView: View {
                         HStack {
                             Text(action.title)
                             Spacer()
-                            ShortcutRecorderView(shortcut: model.bindings[action]) { model.set($0, for: action) }
+                            ShortcutRecorderView(
+                                shortcut: model.bindings[action],
+                                onRecordingChanged: { model.setRecording($0) },
+                                onChange: { model.set($0, for: action) }
+                            )
                                 .frame(width: 150, height: 24)
                             Button("Clear") { model.set(nil, for: action) }
                                 .disabled(model.bindings[action] == nil)

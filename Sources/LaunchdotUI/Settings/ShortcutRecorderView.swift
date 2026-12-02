@@ -18,8 +18,14 @@ final class RecorderControl: NSView {
         didSet { needsDisplay = true }
     }
     var onChange: ((Shortcut?) -> Void)?
+    var onRecordingChanged: ((Bool) -> Void)?
+    private var windowObservers: [NSObjectProtocol] = []
     private var isRecording = false {
-        didSet { needsDisplay = true }
+        didSet {
+            needsDisplay = true
+            guard isRecording != oldValue else { return }
+            onRecordingChanged?(isRecording)
+        }
     }
 
     override var acceptsFirstResponder: Bool { true }
@@ -36,6 +42,36 @@ final class RecorderControl: NSView {
     override func resignFirstResponder() -> Bool {
         isRecording = false
         return super.resignFirstResponder()
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        isRecording = false
+        removeWindowObservers()
+        guard let newWindow else { return }
+        let center = NotificationCenter.default
+        for name in [NSWindow.willCloseNotification, NSWindow.didResignKeyNotification] {
+            let observer = center.addObserver(forName: name, object: newWindow, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.cancelRecording() }
+            }
+            windowObservers.append(observer)
+        }
+    }
+
+    private func removeWindowObservers() {
+        for observer in windowObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        windowObservers.removeAll()
+    }
+
+    private func cancelRecording() {
+        guard isRecording else { return }
+        finishRecording()
+    }
+
+    func stopRecording() {
+        isRecording = false
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -109,17 +145,24 @@ final class RecorderControl: NSView {
 
 struct ShortcutRecorderView: NSViewRepresentable {
     let shortcut: Shortcut?
+    let onRecordingChanged: (Bool) -> Void
     let onChange: (Shortcut?) -> Void
 
     func makeNSView(context: Context) -> RecorderControl {
         let control = RecorderControl()
         control.shortcut = shortcut
         control.onChange = onChange
+        control.onRecordingChanged = onRecordingChanged
         return control
     }
 
     func updateNSView(_ control: RecorderControl, context: Context) {
         control.shortcut = shortcut
         control.onChange = onChange
+        control.onRecordingChanged = onRecordingChanged
+    }
+
+    static func dismantleNSView(_ control: RecorderControl, coordinator: ()) {
+        control.stopRecording()
     }
 }
