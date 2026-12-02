@@ -445,3 +445,47 @@ Settings window tabs: General, Projects, Display (`DisplaySettingsView` from pla
 ## Plan 12 — Distribution
 
 `project.yml` signing settings (hardened runtime, no sandbox, **no entitlements**), `scripts/release.sh`, `.github/workflows/release.yml`, Sparkle via SwiftPM in the app target only (`project.yml`), appcast on GitHub Pages, Homebrew tap repository `Samuelbrandani/homebrew-launchdot`. Additions: `UpdateChannel.sparkleChannels` and `UpdateChannel.betaSparkleChannelName` (Core extension over Plan 10's enum), `UpdateControlling` (LaunchdotUI), `SparkleUpdateController` (App).
+
+## Plan 13 — App wiring for command projects and lifecycle
+
+Core (`Providers/`, `Lifecycle/`, additions to Plan 05's `Sessions/QuitFlow.swift`):
+
+```swift
+public enum ProviderRouterError: Error, Equatable, Sendable, LocalizedError, CustomStringConvertible {
+    case invalidConfiguration(projectName: String, reason: String)
+    case noCommandConfiguration(projectName: String)
+}
+public struct ProviderRouter: Sendable {
+    public static var detectors: [any ProjectDetector] { get }
+    public init(environment: @escaping @Sendable () async -> [String: String])
+    public func provider(for project: Project) async throws -> any Provider
+    public func commandDevices(for project: Project) async throws -> [Device]
+}
+public enum RunDeviceSource: Equatable, Sendable {
+    case daemon, command(projectID: String)
+    public init(project: Project?)
+}
+public enum RunDeviceFetchReason: Equatable, Sendable { case selectionChanged, pickerShown }
+public enum RunDeviceList {
+    public static func devices(for source: RunDeviceSource, daemon: [Device], command: [String: [Device]]) -> [Device]
+    public static func shouldFetch(_ source: RunDeviceSource, previous: RunDeviceSource, reason: RunDeviceFetchReason) -> Bool
+    public static func daemonProject(_ project: Project?) -> Project?
+}
+public enum ShutdownOutcome: Equatable, Sendable { case completed, timedOut }
+@MainActor public enum BoundedShutdown {
+    public nonisolated static let defaultBudget: Duration
+    @discardableResult public static func run(budget: Duration = defaultBudget, steps: [@Sendable () async -> Void]) -> ShutdownOutcome
+}
+extension QuitPolicy {
+    public static func stops(_ provider: ProviderKind, on choice: QuitChoice) -> Bool
+    public static func outcome(for choice: QuitChoice, liveProviders: [ProviderKind]) -> QuitOutcome
+}
+extension SessionStore { public func stop(_ sessionsToStop: [RunSession]) async }
+```
+
+- `ProviderRouter` is the only code that maps a `Project` to a provider. `.flutter` maps to `FlutterProvider`. `.command` maps to `CommandProvider.provider(forRoot:block:environment:)` (Plan 09), with two cases. If the folder has a `.launchdot.yml`, the router passes the block whose derived `Project.id` equals the project's id, and throws `.noCommandConfiguration` when no block matches. If there is no file, it passes `nil`, which means preset detection. A file that fails to load throws `.invalidConfiguration`. `detectors` is `[FlutterProvider(environment: [:]), CommandProvider(config: CommandProviderConfig(), environment: [:])]`, and Flutter wins a folder that has both.
+- Plan 02's `ProjectScanner` keeps descending below a folder whose projects all come from preset detection (`source == .detected`, `provider == .command`), within the same depth limit and skip list. It lists the Flutter and `.launchdot.yml` projects it finds there, and not further preset-detected folders. Flutter folders and `.launchdot.yml` folders are still not descended (`FolderResult.isDetectedCommand`, internal).
+- `AppModel`'s designated initializer takes `resolveProvider: @escaping @MainActor (Project) async throws -> any Provider` in the place of `makeProvider:`, and a trailing `listCommandDevices: @escaping @MainActor (Project) async throws -> [Device] = { _ in [] }`. For a command project, `AppModel.devices` is that project's list; for a Flutter project it is the daemon list passed to `setDevices(_:)`. `refreshRunDevices()` re-lists when the Run section appears or the Device menu opens, and `commandDeviceFailure: String?` holds the last listing error. The app delegate raises Plan 03's `.panelOpen` interest only for Flutter projects (`RunDeviceList.daemonProject`). A `convenience init` with the old `makeProvider: @escaping @MainActor () async -> any Provider` label and the same parameter order is kept for tests. A resolution failure sets `lastErrorMessage` and starts no session.
+- `ControlSources.provider` (Plan 08) is now `@Sendable (Project) async throws -> (any Provider)?`, so router errors reach the CLI/MCP caller as `action_failed` with the router's message. `ControlBootstrap.init(model:projects:deviceCatalog:providers:)` takes the router in the place of `environmentStore:`, its private `provider(for:environmentStore:)` is gone, and `stop()` is `async`.
+- `AppDelegate` gains `providerRouter: ProviderRouter!`. `rebuildCatalog()` scans with `ProviderRouter.detectors`. `applicationWillTerminate(_:)` runs `BoundedShutdown.run(steps:)` with the control server stop first, then `DaemonPool.shutdown()`, waiting at most `BoundedShutdown.defaultBudget` (3 s). It is reached only after Plan 05's `QuitCoordinator` has replied.
+- Quit (spec §9 as amended by Plan 13): with "Keep running", only Flutter sessions are kept. `QuitPolicy.stops(.command, on: .keepRunning)` is `true`, so command sessions are stopped before Launchdot exits. `QuitPolicy.outcome(for:)` from Plan 05 is unchanged; `QuitFlow` uses `outcome(for:liveProviders:)`.

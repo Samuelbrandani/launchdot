@@ -16,7 +16,7 @@ public struct AlertQuitPrompt: QuitPrompting {
         alert.messageText = liveSessionCount == 1
             ? "1 session is still running"
             : "\(liveSessionCount) sessions are still running"
-        alert.informativeText = "Stop them before quitting, or keep them running without Launchdot."
+        alert.informativeText = "Keep running leaves Flutter apps running without Launchdot, with no hot reload; stop them later from Processes. Expo, React Native, Vite and other command sessions always stop."
         alert.addButton(withTitle: QuitPromptButton.stopSessions.rawValue)
         alert.addButton(withTitle: QuitPromptButton.keepRunning.rawValue)
         NSApp.activate()

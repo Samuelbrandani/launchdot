@@ -21,6 +21,7 @@ enum WatchChangePlanner {
     static let markerFileNames: Set<String> = [
         ConfigLoader.fileName,
         FVMResolver.configFileName,
+        PresetDetector.manifestFileName,
         "pubspec.yaml",
         "build.gradle",
         "build.gradle.kts"

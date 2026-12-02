@@ -26,6 +26,24 @@ public enum QuitPolicy {
         case .keepRunning: return .terminateNow
         }
     }
+
+    public static func outcome(for choice: QuitChoice, liveProviders: [ProviderKind]) -> QuitOutcome {
+        liveProviders.contains { stops($0, on: choice) } ? .stopThenTerminate : .terminateNow
+    }
+
+    public static func stops(_ provider: ProviderKind, on choice: QuitChoice) -> Bool {
+        switch choice {
+        case .stopSessions: return true
+        case .keepRunning: return !outlivesLaunchdot(provider)
+        }
+    }
+
+    private static func outlivesLaunchdot(_ provider: ProviderKind) -> Bool {
+        switch provider {
+        case .flutter: return true
+        case .command: return false
+        }
+    }
 }
 
 @MainActor
@@ -44,15 +62,18 @@ public final class QuitFlow {
     }
 
     public func begin(onStopped: @escaping @MainActor () -> Void) -> QuitOutcome {
-        switch QuitPolicy.decision(liveSessionCount: sessions.liveSessions.count) {
+        let live = sessions.liveSessions
+        switch QuitPolicy.decision(liveSessionCount: live.count) {
         case .terminateNow:
             return .terminateNow
         case .ask(let count):
-            let outcome = QuitPolicy.outcome(for: prompt.choose(liveSessionCount: count))
+            let choice = prompt.choose(liveSessionCount: count)
+            let outcome = QuitPolicy.outcome(for: choice, liveProviders: live.map(\.project.provider))
             if outcome == .stopThenTerminate {
                 let sessions = sessions
+                let stopping = live.filter { QuitPolicy.stops($0.project.provider, on: choice) }
                 Task {
-                    await sessions.stopAll()
+                    await sessions.stop(stopping)
                     onStopped()
                 }
             }

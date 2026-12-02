@@ -1,7 +1,7 @@
 import Foundation
 
 public enum PresetDetector {
-    private static let manifestFileName = "package.json"
+    static let manifestFileName = "package.json"
 
     public static func preset(at root: URL) -> CommandPreset? {
         guard let manifest = manifest(at: root) else { return nil }

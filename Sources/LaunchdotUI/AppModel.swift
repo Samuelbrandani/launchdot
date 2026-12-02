@@ -15,7 +15,13 @@ public final class AppModel {
     public var edge: ScreenEdge = .right
     public private(set) var projects: [RunProjectOption]
     public private(set) var devices: [Device]
+    public private(set) var commandDeviceFailure: String?
     public private(set) var selection = RunSelection()
+    private var daemonDevices: [Device]
+    private var commandDevices: [String: [Device]] = [:]
+    private var commandDeviceFailures: [String: String] = [:]
+    @ObservationIgnored private var commandDeviceLoads: [String: CommandDeviceLoad] = [:]
+    @ObservationIgnored private var deviceSource: RunDeviceSource = .daemon
     public private(set) var lastRun: PillLastRunInfo?
     public private(set) var placement: DisplayPlacement
     public var screens: [ScreenDescriptor] = []
@@ -30,9 +36,10 @@ public final class AppModel {
     @ObservationIgnored public var onDragChanged: () -> Void = {}
     @ObservationIgnored public var onDragEnded: () -> Void = {}
     @ObservationIgnored var isDragging = false
-    @ObservationIgnored private let makeProvider: @MainActor () async -> any Provider
+    @ObservationIgnored private let resolveProvider: @MainActor (Project) async throws -> any Provider
+    @ObservationIgnored private let listCommandDevices: @MainActor (Project) async throws -> [Device]
 
-    public init(
+    public convenience init(
         sessions: SessionStore,
         preferences: PreferencesStore,
         projects: [RunProjectOption] = [],
@@ -41,11 +48,34 @@ public final class AppModel {
         processes: ProcessMonitor? = nil,
         devicePanel: DevicesPanelModel? = nil
     ) {
+        self.init(
+            sessions: sessions,
+            preferences: preferences,
+            projects: projects,
+            devices: devices,
+            resolveProvider: { _ in await makeProvider() },
+            processes: processes,
+            devicePanel: devicePanel
+        )
+    }
+
+    public init(
+        sessions: SessionStore,
+        preferences: PreferencesStore,
+        projects: [RunProjectOption] = [],
+        devices: [Device] = [],
+        resolveProvider: @escaping @MainActor (Project) async throws -> any Provider,
+        processes: ProcessMonitor? = nil,
+        devicePanel: DevicesPanelModel? = nil,
+        listCommandDevices: @escaping @MainActor (Project) async throws -> [Device] = { _ in [] }
+    ) {
         self.sessions = sessions
         self.preferences = preferences
         self.projects = projects
         self.devices = devices
-        self.makeProvider = makeProvider
+        daemonDevices = devices
+        self.resolveProvider = resolveProvider
+        self.listCommandDevices = listCommandDevices
         placement = preferences.value(for: DisplayPreferences.placement)
         knownDisplayNames = preferences.value(for: DisplayPreferences.displayNames)
         let monitor = processes ?? ProcessMonitor(scanner: ProcessScanner(), interval: .seconds(3))
@@ -100,12 +130,13 @@ public final class AppModel {
 
     public func setProjects(_ newProjects: [RunProjectOption]) {
         projects = newProjects
+        cancelCommandDeviceLoads(keeping: Set(newProjects.map(\.id)))
         reconcileSelection()
         refreshLastRun()
     }
 
     public func setDevices(_ newDevices: [Device]) {
-        devices = newDevices
+        daemonDevices = newDevices
         reconcileSelection()
         refreshLastRun()
     }
@@ -148,9 +179,13 @@ public final class AppModel {
             let option = projects.first(where: { $0.id == projectID }),
             let stored = preferences.value(for: CorePreferences.lastSelection)[projectID],
             let target = option.targets.first(where: { $0.name == stored.targetName }),
-            let device = devices.first(where: { $0.id == stored.deviceId })
+            let device = storedDevices(for: option.project).first(where: { $0.id == stored.deviceId })
         else { return nil }
         return RunChoice(project: option.project, target: target, device: device)
+    }
+
+    private func storedDevices(for project: Project) -> [Device] {
+        RunDeviceList.devices(for: RunDeviceSource(project: project), daemon: daemonDevices, command: commandDevices)
     }
 
     public func reloadActive() async {
@@ -188,8 +223,8 @@ public final class AppModel {
     }
 
     private func start(_ choice: RunChoice) async {
-        let provider = await makeProvider()
         do {
+            let provider = try await resolveProvider(choice.project)
             let session = try await sessions.start(
                 project: choice.project,
                 target: choice.target,
@@ -212,14 +247,87 @@ public final class AppModel {
         refreshLastRun()
     }
 
+    public func refreshRunDevices() {
+        guard
+            RunDeviceList.shouldFetch(deviceSource, previous: deviceSource, reason: .pickerShown),
+            case .command(let projectID) = deviceSource,
+            let project = projects.first(where: { $0.id == projectID })?.project
+        else { return }
+        fetchCommandDevices(for: project)
+    }
+
     private func reconcileSelection() {
         var current = selection
         if current.projectID == nil {
             current.projectID = preferences.value(for: DotPreferences.lastProjectID)
         }
         let stored = preferences.value(for: CorePreferences.lastSelection)
-        selection = RunSelection.reconcile(current, projects: projects, devices: devices) { projectID in
+        let remembered: (String) -> RememberedChoice? = { projectID in
             stored[projectID].map { RememberedChoice(targetName: $0.targetName, deviceID: $0.deviceId) }
+        }
+        var chosen = RunSelection.reconcile(current, projects: projects, devices: devices, remembered: remembered)
+        applyDeviceSource(for: chosen.projectID)
+        chosen.deviceID = current.deviceID
+        selection = RunSelection.reconcile(chosen, projects: projects, devices: devices, remembered: remembered)
+    }
+
+    private func applyDeviceSource(for projectID: String?) {
+        let project = projects.first { $0.id == projectID }?.project
+        let source = RunDeviceSource(project: project)
+        let previous = deviceSource
+        deviceSource = source
+        devices = RunDeviceList.devices(for: source, daemon: daemonDevices, command: commandDevices)
+        let failure = currentCommandDeviceFailure(for: source)
+        if commandDeviceFailure != failure {
+            commandDeviceFailure = failure
+        }
+        if let project, RunDeviceList.shouldFetch(source, previous: previous, reason: .selectionChanged) {
+            fetchCommandDevices(for: project)
+        }
+    }
+
+    private func currentCommandDeviceFailure(for source: RunDeviceSource) -> String? {
+        switch source {
+        case .daemon: return nil
+        case .command(let projectID): return commandDeviceFailures[projectID]
+        }
+    }
+
+    private func fetchCommandDevices(for project: Project) {
+        guard commandDeviceLoads[project.id] == nil else { return }
+        let token = UUID()
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.loadCommandDevices(for: project, token: token)
+        }
+        commandDeviceLoads[project.id] = CommandDeviceLoad(token: token, task: task)
+    }
+
+    private func loadCommandDevices(for project: Project, token: UUID) async {
+        let outcome: Result<[Device], any Error>
+        do {
+            outcome = .success(try await listCommandDevices(project))
+        } catch {
+            outcome = .failure(error)
+        }
+        guard commandDeviceLoads[project.id]?.token == token else { return }
+        commandDeviceLoads[project.id] = nil
+        guard !Task.isCancelled else { return }
+        switch outcome {
+        case .success(let listed):
+            commandDevices[project.id] = listed
+            commandDeviceFailures[project.id] = nil
+        case .failure(let error):
+            commandDeviceFailures[project.id] = String(describing: error)
+        }
+        reconcileSelection()
+        refreshLastRun()
+    }
+
+    private func cancelCommandDeviceLoads(keeping projectIDs: Set<String>) {
+        for (projectID, load) in commandDeviceLoads where !projectIDs.contains(projectID) {
+            load.task.cancel()
+            commandDeviceLoads[projectID] = nil
         }
     }
 
@@ -232,7 +340,7 @@ public final class AppModel {
             lastRun = nil
             return
         }
-        let deviceName = devices.first { $0.id == stored.deviceId }?.name ?? stored.deviceId
+        let deviceName = storedDevices(for: option.project).first { $0.id == stored.deviceId }?.name ?? stored.deviceId
         lastRun = PillLastRunInfo(projectName: option.project.name, targetName: stored.targetName, deviceName: deviceName)
     }
 
@@ -245,4 +353,9 @@ public final class AppModel {
             failureSummary: session.failureSummary
         )
     }
+}
+
+private struct CommandDeviceLoad {
+    let token: UUID
+    let task: Task<Void, Never>
 }

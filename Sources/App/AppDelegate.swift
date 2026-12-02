@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var logPruner: LogPruneScheduler!
     private var quitCoordinator: QuitCoordinator!
     private var daemonPool: DaemonPool!
+    private var providerRouter: ProviderRouter!
     private var deviceCatalog: DeviceCatalog!
     private var deviceMonitor: DeviceDisconnectMonitor!
     private var discoverySDK: FlutterSDK?
@@ -49,13 +50,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             history: DeviceHistoryStore(preferences: preferences),
             clipboard: PasteboardClipboard()
         )
+        let providerRouter = ProviderRouter(environment: { await environmentStore.current() })
         let model = AppModel(
             sessions: sessions,
             preferences: preferences,
             devices: deviceCatalog.devices,
-            makeProvider: { FlutterProvider(environment: await environmentStore.current()) },
+            resolveProvider: { project in try await providerRouter.provider(for: project) },
             processes: ProcessMonitor(scanner: ProcessScanner(), interval: .seconds(3)),
-            devicePanel: devicePanel
+            devicePanel: devicePanel,
+            listCommandDevices: { project in try await providerRouter.commandDevices(for: project) }
         )
         notifier.panelOpen = { [unowned model] in model.presentation == .panel }
         self.preferences = preferences
@@ -66,6 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         logPruner.start()
         quitCoordinator = QuitCoordinator(sessions: sessions, prompt: AlertQuitPrompt())
         self.daemonPool = daemonPool
+        self.providerRouter = providerRouter
         self.deviceCatalog = deviceCatalog
         deviceMonitor = DeviceDisconnectMonitor(
             readDevices: { deviceCatalog.devices },
@@ -97,7 +101,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        control?.stop()
+        let control = control
+        let daemonPool = daemonPool
+        BoundedShutdown.run(steps: [
+            { await control?.stop() },
+            { await daemonPool?.shutdown() }
+        ])
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -113,7 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model: model,
             projects: { [unowned self] in await self.catalog.entries },
             deviceCatalog: deviceCatalog,
-            environmentStore: environmentStore
+            providers: providerRouter
         )
         control.start()
         self.control = control
@@ -127,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let catalog = ProjectCatalog(
             roots: Self.scanRoots(preferences: preferences, processEnvironment: ProcessInfo.processInfo.environment),
             extraProjects: preferences.value(for: CorePreferences.extraProjects),
-            detectors: [FlutterProvider(environment: [:])],
+            detectors: ProviderRouter.detectors,
             cacheURL: AppPaths.projectCache,
             scanDepth: preferences.value(for: CorePreferences.scanDepth)
         )
@@ -158,7 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let wish = withObservationTracking {
             DiscoveryWish(
                 panelOpen: model.presentation == .panel,
-                project: model.projects.first { $0.id == model.selection.projectID }?.project
+                project: RunDeviceList.daemonProject(model.projects.first { $0.id == model.selection.projectID }?.project)
             )
         } onChange: { [weak self] in
             Task { @MainActor in self?.followDiscoveryInterest() }

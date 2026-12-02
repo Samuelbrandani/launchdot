@@ -14,6 +14,7 @@ struct PickerRow: View {
     let options: [PickerOption]
     let selectedID: String?
     let onSelect: (String) -> Void
+    var onOpen: () -> Void = {}
 
     private var selectedLabel: String {
         options.first { $0.id == selectedID }?.label ?? "None"
@@ -46,6 +47,7 @@ struct PickerRow: View {
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
+            .simultaneousGesture(TapGesture().onEnded { onOpen() })
         }
     }
 }
@@ -84,8 +86,15 @@ struct RunSectionView: View {
                     title: "Device",
                     options: model.devices.map { PickerOption(id: $0.id, label: $0.name) },
                     selectedID: model.selection.deviceID,
-                    onSelect: model.selectDevice
+                    onSelect: model.selectDevice,
+                    onOpen: model.refreshRunDevices
                 )
+                if let failure = model.commandDeviceFailure {
+                    Text(failure)
+                        .font(Typography.font(.mono, size: 11))
+                        .foregroundStyle(Palette.eclipse.color)
+                        .lineLimit(2)
+                }
             }
             runButton
             if let message = model.lastErrorMessage {
@@ -95,6 +104,7 @@ struct RunSectionView: View {
                     .lineLimit(3)
             }
         }
+        .onAppear { model.refreshRunDevices() }
     }
 
     private var runButton: some View {

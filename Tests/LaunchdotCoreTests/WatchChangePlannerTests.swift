@@ -43,6 +43,15 @@ final class WatchChangePlannerTests: XCTestCase {
         XCTAssertEqual(plans, [PlannedRescan(folder: URL(fileURLWithPath: "/r/app"), remainingDepth: 3)])
     }
 
+    func testPackageManifestInsideKnownDetectedCommandFolderRescansThatFolder() {
+        let plans = plan([file("/r/web/package.json")], known: ["/r/web"])
+        XCTAssertEqual(plans, [PlannedRescan(folder: URL(fileURLWithPath: "/r/web"), remainingDepth: 3)])
+    }
+
+    func testPackageManifestInNewFolderRescansThatFolder() {
+        XCTAssertEqual(plan([file("/r/site/package.json")]).map(\.folder.path), ["/r/site"])
+    }
+
     func testNestedGradleFileAndEntryFileRescanTheOwningProject() {
         let plans = plan(
             [file("/r/app/android/app/build.gradle.kts"), file("/r/app/lib/main_dev.dart")],
