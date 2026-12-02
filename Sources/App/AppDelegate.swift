@@ -24,7 +24,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var chrome: ChromeAssembly?
     private var control: ControlBootstrap?
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        PerformanceBootstrap.beginLaunch()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        PerformanceBootstrap.installTelemetry()
         FontRegistry.registerBundled()
         let preferences = PreferencesStore(defaults: .standard)
         let processEnvironment = ProcessInfo.processInfo.environment

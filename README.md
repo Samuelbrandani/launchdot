@@ -68,3 +68,25 @@ claude mcp add launchdot -- launchdot mcp
 ```
 
 Tools: `list_projects`, `list_devices`, `list_sessions`, `run`, `hot_reload`, `hot_restart`, `stop`, `read_log`, `screenshot`, `open_deep_link`, `boot_device`.
+
+## Performance
+
+Budgets live in [`Tools/perf-budgets.json`](Tools/perf-budgets.json) and are enforced with a 20% tolerance. Shared CI runners are slower than a developer Mac, so the CI performance job sets `LAUNCHDOT_PERF_RUNNER_FACTOR` (2 for the benchmarks, 3 for the cold launch measured in the idle soak). It widens only speed and throughput limits; memory, wakeup and background-work budgets stay strict, and local release runs ignore it.
+
+```bash
+swift test -c release -Xswiftc -enable-testing --filter PerformanceTests
+Tools/idle-soak.sh build/derived/Build/Products/Release/Launchdot.app 120 30
+LAUNCHDOT_IDLE_REPORT=build/idle-soak/idle-soak-report.json swift test -c release -Xswiftc -enable-testing --filter IdleSoakReportTests
+Tools/profile.sh all build/derived/Build/Products/Release/Launchdot.app 30s
+```
+
+Signposts (subsystem `com.samuelbrandani.launchdot`, category `Performance`): `launch`, `hoverToPill`, `reloadRequest`, `reloadRoundTrip`, `logBatch`, `processScan`, `projectScan`, `environmentCapture`. Watch them live with `log stream --signpost --predicate 'subsystem == "com.samuelbrandani.launchdot"'`.
+
+| Budget (spec 11.1) | Checked by |
+|---|---|
+| Launch to dot visible | idle soak (`launch` signpost) |
+| Idle CPU, wakeups, memory | idle soak (`ps` + `SIGUSR1` telemetry) |
+| Click to reload request | `ReloadLatencyPerformanceTests` |
+| Log ingestion, per session | `LogIngestionPerformanceTests` |
+| Process scan, project scan | `ProcessScanPerformanceTests`, `ProjectScanPerformanceTests`, Plan 07's `ProcessScannerPerformanceTests` (`LAUNCHDOT_SCAN_BUDGET_MS`, default 5) |
+| Hover to pill, CPU with 2 sessions, panel first frame | by hand with `Tools/profile.sh` (Animation Hitches, Time Profiler) before a release |

@@ -41,7 +41,7 @@ public final class SessionStore {
     public func reload(_ session: RunSession) async throws -> Duration {
         session.markReloading()
         do {
-            return try await session.handle.hotReload()
+            return try await ReloadTrace.trace { try await session.handle.hotReload() }
         } catch {
             session.markReloadFailed()
             throw error
@@ -52,7 +52,7 @@ public final class SessionStore {
     public func restart(_ session: RunSession) async throws -> Duration {
         session.markReloading()
         do {
-            return try await session.handle.hotRestart()
+            return try await ReloadTrace.trace { try await session.handle.hotRestart() }
         } catch {
             session.markReloadFailed()
             throw error
@@ -109,6 +109,8 @@ public final class SessionStore {
         }
         Task.detached(priority: .utility) {
             for await batch in batcher.batches {
+                let signpost = Signposts.begin(.logBatch)
+                defer { Signposts.end(signpost) }
                 await Self.deliver(batch, to: session, sink: sink)
                 let lines = batch.compactMap(\.logLine)
                 if let writer, !lines.isEmpty {

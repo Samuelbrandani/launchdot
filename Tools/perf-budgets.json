@@ -1,0 +1,20 @@
+{
+  "tolerance": 0.2,
+  "metrics": [
+    { "id": "logIngestionLinesPerSecond", "direction": "higherIsBetter", "value": 50000, "unit": "lines/s" },
+    { "id": "logIngestionEndToEndLinesPerSecond", "direction": "higherIsBetter", "value": 50000, "unit": "lines/s" },
+    { "id": "machineParseEventsPerSecond", "direction": "higherIsBetter", "value": 20000, "unit": "events/s" },
+    { "id": "ringBufferAppendsPerSecond", "direction": "higherIsBetter", "value": 5000000, "unit": "appends/s" },
+    { "id": "ringBufferSnapshotMicroseconds", "direction": "lowerIsBetter", "value": 200, "unit": "us" },
+    { "id": "processScanMilliseconds", "direction": "lowerIsBetter", "value": 10, "unit": "ms" },
+    { "id": "projectScanMilliseconds", "direction": "lowerIsBetter", "value": 1000, "unit": "ms" },
+    { "id": "signpostOverheadMicroseconds", "direction": "lowerIsBetter", "value": 5, "unit": "us" },
+    { "id": "reloadRequestMilliseconds", "direction": "lowerIsBetter", "value": 5, "unit": "ms" },
+    { "id": "launchToDotVisibleMilliseconds", "direction": "lowerIsBetter", "value": 300, "unit": "ms" },
+    { "id": "idleFootprintMegabytes", "direction": "lowerIsBetter", "value": 60, "unit": "MB" },
+    { "id": "idleResidentGrowthKilobytes", "direction": "lowerIsBetter", "value": 2048, "unit": "KB" },
+    { "id": "idleCpuMillisecondsPerMinute", "direction": "lowerIsBetter", "value": 20, "unit": "ms/min" },
+    { "id": "idleWakeupsPerMinute", "direction": "lowerIsBetter", "value": 6, "unit": "wakeups/min" },
+    { "id": "idleBackgroundIntervals", "direction": "lowerIsBetter", "value": 0, "unit": "intervals" }
+  ]
+}

@@ -84,13 +84,16 @@ public actor FlutterRunHandle: RunHandle {
 
     private func send(_ request: MachineRequest) async throws {
         let line = try request.encodedLine()
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            pendingRequests[request.id] = continuation
-            do {
-                try process.write(line)
-            } catch {
-                pendingRequests.removeValue(forKey: request.id)
-                continuation.resume(throwing: error)
+        try await Signposts.interval(.reloadRoundTrip) {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                pendingRequests[request.id] = continuation
+                do {
+                    try process.write(line)
+                    ReloadTrace.finishRequest()
+                } catch {
+                    pendingRequests.removeValue(forKey: request.id)
+                    continuation.resume(throwing: error)
+                }
             }
         }
     }
