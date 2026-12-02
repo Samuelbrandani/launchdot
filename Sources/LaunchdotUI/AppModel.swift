@@ -19,6 +19,8 @@ public final class AppModel {
     public private(set) var selection = RunSelection()
     private var daemonDevices: [Device]
     private var commandDevices: [String: [Device]] = [:]
+    private var commandDeviceFailures: [String: String] = [:]
+    @ObservationIgnored private var commandDeviceLoads: [String: CommandDeviceLoad] = [:]
     @ObservationIgnored private var deviceSource: RunDeviceSource = .daemon
     public private(set) var lastRun: PillLastRunInfo?
     public private(set) var placement: DisplayPlacement
@@ -128,6 +130,7 @@ public final class AppModel {
 
     public func setProjects(_ newProjects: [RunProjectOption]) {
         projects = newProjects
+        cancelCommandDeviceLoads(keeping: Set(newProjects.map(\.id)))
         reconcileSelection()
         refreshLastRun()
     }
@@ -270,24 +273,58 @@ public final class AppModel {
         let previous = deviceSource
         deviceSource = source
         devices = RunDeviceList.devices(for: source, daemon: daemonDevices, command: commandDevices)
+        let failure = currentCommandDeviceFailure(for: source)
+        if commandDeviceFailure != failure {
+            commandDeviceFailure = failure
+        }
         if let project, RunDeviceList.shouldFetch(source, previous: previous, reason: .selectionChanged) {
             fetchCommandDevices(for: project)
         }
     }
 
-    private func fetchCommandDevices(for project: Project) {
-        Task { await loadCommandDevices(for: project) }
+    private func currentCommandDeviceFailure(for source: RunDeviceSource) -> String? {
+        switch source {
+        case .daemon: return nil
+        case .command(let projectID): return commandDeviceFailures[projectID]
+        }
     }
 
-    private func loadCommandDevices(for project: Project) async {
+    private func fetchCommandDevices(for project: Project) {
+        guard commandDeviceLoads[project.id] == nil else { return }
+        let token = UUID()
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.loadCommandDevices(for: project, token: token)
+        }
+        commandDeviceLoads[project.id] = CommandDeviceLoad(token: token, task: task)
+    }
+
+    private func loadCommandDevices(for project: Project, token: UUID) async {
+        let outcome: Result<[Device], any Error>
         do {
-            commandDevices[project.id] = try await listCommandDevices(project)
-            commandDeviceFailure = nil
+            outcome = .success(try await listCommandDevices(project))
         } catch {
-            commandDeviceFailure = String(describing: error)
+            outcome = .failure(error)
+        }
+        guard commandDeviceLoads[project.id]?.token == token else { return }
+        commandDeviceLoads[project.id] = nil
+        guard !Task.isCancelled else { return }
+        switch outcome {
+        case .success(let listed):
+            commandDevices[project.id] = listed
+            commandDeviceFailures[project.id] = nil
+        case .failure(let error):
+            commandDeviceFailures[project.id] = String(describing: error)
         }
         reconcileSelection()
         refreshLastRun()
+    }
+
+    private func cancelCommandDeviceLoads(keeping projectIDs: Set<String>) {
+        for (projectID, load) in commandDeviceLoads where !projectIDs.contains(projectID) {
+            load.task.cancel()
+            commandDeviceLoads[projectID] = nil
+        }
     }
 
     private func refreshLastRun() {
@@ -312,4 +349,9 @@ public final class AppModel {
             failureSummary: session.failureSummary
         )
     }
+}
+
+private struct CommandDeviceLoad {
+    let token: UUID
+    let task: Task<Void, Never>
 }

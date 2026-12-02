@@ -12,6 +12,10 @@ final class AppModelCommandDevicesTests: XCTestCase {
         project: Project(name: "site", root: URL(fileURLWithPath: "/tmp/site"), provider: .command),
         targets: [Target(name: "default")]
     )
+    private let docsApp = RunProjectOption(
+        project: Project(name: "docs", root: URL(fileURLWithPath: "/tmp/docs"), provider: .command),
+        targets: [Target(name: "default")]
+    )
     private let iPhone = Device(id: "sim-1", name: "iPhone 17", platform: .ios, kind: .simulator)
     private let pixel = Device(id: "emulator-5554", name: "Pixel 9", platform: .android, kind: .emulator)
 
@@ -19,7 +23,7 @@ final class AppModelCommandDevicesTests: XCTestCase {
         AppModel(
             sessions: SessionStore(),
             preferences: PreferencesStore(defaults: UserDefaults(suiteName: "launchdot.tests.\(UUID().uuidString)")!),
-            projects: [flutterApp, webApp],
+            projects: [flutterApp, webApp, docsApp],
             devices: [iPhone],
             resolveProvider: { _ in FakeProvider(handles: []) },
             listCommandDevices: list
@@ -60,9 +64,97 @@ final class AppModelCommandDevicesTests: XCTestCase {
             return listed
         }
         model.selectProject("/tmp/site")
-        try await eventually { calls.value == 1 }
+        try await eventually { await MainActor.run { model.devices.map(\.id) == ["emulator-5554"] } }
         model.refreshRunDevices()
         try await eventually { calls.value == 2 }
+    }
+
+    func testListingInFlightIsNotStartedAgain() async throws {
+        let calls = LockedValue(0)
+        let gate = ListingGate()
+        let listed = [pixel]
+        let model = makeModel { _ in
+            calls.mutate { $0 += 1 }
+            await gate.wait()
+            return listed
+        }
+        model.selectProject("/tmp/site")
+        model.refreshRunDevices()
+        model.refreshRunDevices()
+        try await eventually { calls.value == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(calls.value, 1)
+        gate.open()
+        try await eventually { await MainActor.run { model.devices.map(\.id) == ["emulator-5554"] } }
+        model.refreshRunDevices()
+        try await eventually { calls.value == 2 }
+    }
+
+    func testRemovingAProjectDropsItsListingInFlight() async throws {
+        let calls = LockedValue(0)
+        let gate = ListingGate()
+        let listed = [pixel]
+        let model = makeModel { _ in
+            let call = calls.value
+            calls.mutate { $0 += 1 }
+            if call == 0 { await gate.wait() }
+            return listed
+        }
+        model.selectProject("/tmp/site")
+        try await eventually { calls.value == 1 }
+        model.setProjects([flutterApp, docsApp])
+        model.setProjects([flutterApp, webApp, docsApp])
+        model.selectProject("/tmp/site")
+        try await eventually { calls.value == 2 }
+        try await eventually { await MainActor.run { model.devices.map(\.id) == ["emulator-5554"] } }
+        gate.open()
+    }
+
+    func testListingFailureIsClearedOnAFlutterProject() async throws {
+        let failure = ProviderRouterError.noCommandConfiguration(projectName: "site")
+        let model = makeModel { _ in throw failure }
+        model.selectProject("/tmp/site")
+        try await eventually { await MainActor.run { model.commandDeviceFailure == failure.description } }
+        model.selectProject("/tmp/alpha")
+        XCTAssertNil(model.commandDeviceFailure)
+    }
+
+    func testListingFailureBelongsToItsProject() async throws {
+        let failure = ProviderRouterError.noCommandConfiguration(projectName: "site")
+        let listed = [pixel]
+        let model = makeModel { project in
+            if project.id == "/tmp/site" { throw failure }
+            return listed
+        }
+        model.selectProject("/tmp/site")
+        try await eventually { await MainActor.run { model.commandDeviceFailure == failure.description } }
+        model.selectProject("/tmp/docs")
+        XCTAssertNil(model.commandDeviceFailure)
+        try await eventually { await MainActor.run { model.devices.map(\.id) == ["emulator-5554"] } }
+        XCTAssertNil(model.commandDeviceFailure)
+    }
+
+    func testLateFailureFromThePreviousProjectIsNotShown() async throws {
+        let failure = ProviderRouterError.noCommandConfiguration(projectName: "site")
+        let gate = ListingGate()
+        let siteFinished = LockedValue(false)
+        let listed = [pixel]
+        let model = makeModel { project in
+            guard project.id == "/tmp/site" else { return listed }
+            await gate.wait()
+            siteFinished.mutate { $0 = true }
+            throw failure
+        }
+        model.selectProject("/tmp/site")
+        model.selectProject("/tmp/docs")
+        try await eventually { await MainActor.run { model.devices.map(\.id) == ["emulator-5554"] } }
+        gate.open()
+        try await eventually { siteFinished.value }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertNil(model.commandDeviceFailure)
+        XCTAssertEqual(model.devices.map(\.id), ["emulator-5554"])
+        model.selectProject("/tmp/site")
+        XCTAssertEqual(model.commandDeviceFailure, failure.description)
     }
 
     func testShowingThePickerForAFlutterProjectListsNothing() async throws {
@@ -93,5 +185,32 @@ final class AppModelCommandDevicesTests: XCTestCase {
         try await eventually { await MainActor.run { model.commandDeviceFailure == failure.description } }
         XCTAssertTrue(model.devices.isEmpty)
         XCTAssertNil(model.resolvedChoice)
+    }
+}
+
+private final class ListingGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        await withCheckedContinuation { continuation in
+            let resumeNow = lock.withLock {
+                if isOpen { return true }
+                waiters.append(continuation)
+                return false
+            }
+            if resumeNow { continuation.resume() }
+        }
+    }
+
+    func open() {
+        let pending = lock.withLock {
+            isOpen = true
+            let pending = waiters
+            waiters = []
+            return pending
+        }
+        pending.forEach { $0.resume() }
     }
 }
