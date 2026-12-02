@@ -38,7 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sessions: sessions,
             preferences: preferences,
             devices: Self.placeholderDevices,
-            makeProvider: { FlutterProvider(environment: await environmentStore.current()) }
+            makeProvider: { FlutterProvider(environment: await environmentStore.current()) },
+            processes: ProcessMonitor(scanner: ProcessScanner(), interval: .seconds(3))
         )
         notifier.panelOpen = { [unowned model] in model.presentation == .panel }
         self.preferences = preferences

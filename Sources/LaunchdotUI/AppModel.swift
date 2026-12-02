@@ -7,6 +7,8 @@ import LaunchdotCore
 public final class AppModel {
     public let sessions: SessionStore
     public let preferences: PreferencesStore
+    public let processes: ProcessMonitor
+    public let activity: SessionActivityObserver
     public var activeSessionID: RunSession.ID?
     public var presentation: DotPresentation = .rest
     public var edge: ScreenEdge = .right
@@ -34,7 +36,8 @@ public final class AppModel {
         preferences: PreferencesStore,
         projects: [RunProjectOption] = [],
         devices: [Device] = [],
-        makeProvider: @escaping @MainActor () async -> any Provider
+        makeProvider: @escaping @MainActor () async -> any Provider,
+        processes: ProcessMonitor? = nil
     ) {
         self.sessions = sessions
         self.preferences = preferences
@@ -43,6 +46,11 @@ public final class AppModel {
         self.makeProvider = makeProvider
         placement = preferences.value(for: DisplayPreferences.placement)
         knownDisplayNames = preferences.value(for: DisplayPreferences.displayNames)
+        let monitor = processes ?? ProcessMonitor(scanner: ProcessScanner(), interval: .seconds(3))
+        self.processes = monitor
+        activity = SessionActivityObserver(sessions: sessions, assertion: ActivityAssertion())
+        monitor.sessionRoots = { [unowned sessions] in sessions.processRoots }
+        activity.start()
         reconcileSelection()
         refreshLastRun()
     }
