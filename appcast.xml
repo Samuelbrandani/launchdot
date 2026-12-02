@@ -1,0 +1,42 @@
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Launchdot</title>
+        <item>
+            <title>0.1.0-beta.2</title>
+            <pubDate>Wed, 02 Dec 2026 19:08:23 -0300</pubDate>
+            <sparkle:version>4402</sparkle:version>
+            <sparkle:shortVersionString>0.1.0-beta.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown">## What's Changed
+* Plan 01 — Core run engine by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/1
+* Plan 02 — Environment and configuration by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/2
+* Plan 03 — Flutter daemon and devices by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/3
+* Plan 04 — App shell and the dot by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/4
+* Plan 09 — Command provider by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/5
+* Plan 05 — Sessions UI, logs, notifications by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/6
+* Plan 07 — Processes by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/7
+* Plan 06 — Device actions by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/8
+* Plan 10 — Shortcuts, menu bar, settings by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/9
+* Plan 08 — Control surface by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/10
+* Plan 13 — App wiring by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/11
+* Plan 11 — Performance by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/12
+* Plan 12 — Distribution by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/13
+* docs: add execution report by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/14
+* ci(release): use the HOMEBREW_TOKEN secret by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/15
+* fix(release): set the Sparkle public EdDSA key by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/16
+* Plan 14 — Identity and motion by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/17
+* fix(release): import the signing certificate as pkcs12 by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/18
+* fix(devices): list AVDs through the emulator so they show without JDK 17 by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/19
+* feat(ui): open the panel as one shape that grows out of the dot by @Samuelbrandani in https://github.com/Samuelbrandani/launchdot/pull/20
+
+## New Contributors
+* @Samuelbrandani made their first contribution in https://github.com/Samuelbrandani/launchdot/pull/1
+
+**Full Changelog**: https://github.com/Samuelbrandani/launchdot/commits/v0.1.0-beta.2
+</description>
+            <enclosure url="https://github.com/Samuelbrandani/launchdot/releases/download/v0.1.0-beta.2/Launchdot-0.1.0-beta.2.dmg" length="9839014" type="application/octet-stream" sparkle:edSignature="i0RKE3McxdcO/UktX5UpV6UkllPNRfawjtYnl3usMtaBVddso50xsGBFCHJvxGmoR2g3ghTI//NaufmNPz4ZBA=="></enclosure>
+            <sparkle:channel>beta</sparkle:channel>
+        </item>
+    </channel>
+</rss>
