@@ -70,7 +70,7 @@ final class HotkeyRegistryTests: XCTestCase {
     }
 
     func testIssueMessages() {
-        XCTAssertEqual(HotkeyIssue.invalid.message, "Use at least one of ⌘, ⌥ or ⌃.")
+        XCTAssertEqual(HotkeyIssue.invalid.message, "Use at least one of ⌘, ⌥ or ⌃, or a function key.")
         XCTAssertEqual(HotkeyIssue.duplicate(of: .openPanel).message, "Already used by “Open panel”.")
         XCTAssertEqual(
             HotkeyIssue.registrationFailed(status: HotkeyIssue.hotKeyExistsStatus).message,

@@ -10,7 +10,7 @@ public enum HotkeyIssue: Equatable, Sendable {
     public var message: String {
         switch self {
         case .invalid:
-            "Use at least one of ⌘, ⌥ or ⌃."
+            "Use at least one of ⌘, ⌥ or ⌃, or a function key."
         case .duplicate(let other):
             "Already used by “\(other.title)”."
         case .registrationFailed(let status):

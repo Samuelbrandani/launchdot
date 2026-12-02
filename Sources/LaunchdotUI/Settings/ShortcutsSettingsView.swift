@@ -75,7 +75,7 @@ struct ShortcutsSettingsView: View {
             }
             Section {
                 Button("Restore Defaults") { model.resetToDefaults() }
-                Text("Click a field and press the combination. Delete clears it, Escape cancels. A shortcut needs ⌘, ⌥ or ⌃.")
+                Text("Click a field and press the combination. Delete clears it, Escape cancels. A shortcut needs ⌘, ⌥ or ⌃, or a function key.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
