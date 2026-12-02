@@ -20,4 +20,21 @@ assert_eq "error: missing environment variable: ASC_KEY_P8" "$MESSAGE" "notary p
 MESSAGE="$(env -u CERTIFICATE_P12_BASE64 "$SCRIPTS/ci/import-certificate.sh" 2>&1 || true)"
 assert_eq "error: missing environment variable: CERTIFICATE_P12_BASE64" "$MESSAGE" "certificate import names the missing secret"
 
+FAKE_BIN="$(mktemp -d)"
+trap 'rm -rf "$FAKE_BIN"' EXIT
+cat > "$FAKE_BIN/security" <<'FAKE'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$SECURITY_CALLS"
+FAKE
+chmod +x "$FAKE_BIN/security"
+export SECURITY_CALLS="$FAKE_BIN/calls.log"
+PATH="$FAKE_BIN:$PATH" \
+  CERTIFICATE_P12_BASE64="$(printf 'p12' | base64)" \
+  CERTIFICATE_PASSWORD=secret \
+  KEYCHAIN_PATH="$FAKE_BIN/test.keychain-db" \
+  KEYCHAIN_PASSWORD=keychain \
+  "$SCRIPTS/ci/import-certificate.sh"
+IMPORT_CALL="$(grep '^import ' "$SECURITY_CALLS")"
+assert_eq "-f pkcs12" "$(grep -o -- '-f pkcs12' <<<"$IMPORT_CALL")" "certificate import names the pkcs12 format for its extensionless temp file"
+
 finish notarize_test
