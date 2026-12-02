@@ -96,11 +96,7 @@ enum MCPToolMapping {
         case .run:
             var parameters = RunParameters(target: arguments.target, device: arguments.device, workingDirectory: workingDirectory)
             if let project = arguments.project {
-                if let path = PathMatching.absolutePathIfPathLike(project, relativeTo: workingDirectory) {
-                    parameters.workingDirectory = path
-                } else {
-                    parameters.project = project
-                }
+                parameters.project = PathMatching.absolutePathIfPathLike(project, relativeTo: workingDirectory) ?? project
             }
             return .run(parameters)
         case .hotReload:

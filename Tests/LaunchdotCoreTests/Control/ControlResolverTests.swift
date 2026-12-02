@@ -28,6 +28,15 @@ final class ControlResolverTests: XCTestCase {
         XCTAssertEqual(try project("/work/demo/", entries: [isa, demo]).project.name, "demo")
     }
 
+    func testPathReferenceInsideAProjectResolvesToIt() throws {
+        XCTAssertEqual(try project("/work/isa/lib", cwd: "/work/demo", entries: [isa, demo]).project.name, "isa-atende")
+    }
+
+    func testPathReferenceOutsideEveryProjectIsNotFoundEvenWithRecents() {
+        XCTAssertEqual(code { _ = try project("/tmp/elsewhere", cwd: "/work/demo", entries: [isa, demo], recent: [demo.project]) }, .projectNotFound)
+        XCTAssertEqual(code { _ = try project("/tmp/elsewhere", entries: [demo]) }, .projectNotFound)
+    }
+
     func testUnknownReferenceListsKnownProjects() {
         XCTAssertThrowsError(try project("nope", entries: [isa, demo])) {
             let error = $0 as? ControlError

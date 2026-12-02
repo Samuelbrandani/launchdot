@@ -61,6 +61,20 @@ final class LiveControlHandlerTests: XCTestCase {
         XCTAssertEqual(failureCode(response), .projectNotFound)
     }
 
+    func testRunWithAPathOutsideEveryProjectFailsInsteadOfFallingBack() async {
+        let harness = ControlHarness.make(handles: [FakeRunHandle()])
+        let response = await harness.handler.handle(.run(RunParameters(project: "/tmp/x", workingDirectory: "/work/demo")))
+        XCTAssertEqual(failureCode(response), .projectNotFound)
+        XCTAssertTrue(harness.store.sessions.isEmpty)
+    }
+
+    func testRunWithAPathInsideAProjectStartsIt() async throws {
+        let harness = ControlHarness.make(handles: [FakeRunHandle()])
+        let response = await harness.handler.handle(.run(RunParameters(project: "/work/demo/lib", workingDirectory: "/tmp")))
+        guard case .session(let summary) = response else { return XCTFail("Expected session, got \(response)") }
+        XCTAssertEqual(summary.project, "demo")
+    }
+
     func testListSessionsMarksTheActiveSession() async throws {
         let harness = ControlHarness.make(handles: [FakeRunHandle()])
         let started = try await harness.run()

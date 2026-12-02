@@ -11,10 +11,6 @@ public enum PathMatching {
         URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
     }
 
-    static func same(_ lhs: String, _ rhs: String) -> Bool {
-        normalized(lhs) == normalized(rhs)
-    }
-
     static func isInside(_ path: String, directory: String) -> Bool {
         let target = normalized(path)
         let base = normalized(directory)
@@ -64,13 +60,14 @@ enum ControlResolver {
     }
 
     private static func named(_ reference: String, workingDirectory: String?, entries: [DetectedProject]) throws -> DetectedProject {
-        let needle = reference.lowercased()
-        var matches = entries.filter { $0.project.name.lowercased() == needle }
-        if matches.isEmpty {
-            matches = entries.filter {
-                PathMatching.same($0.project.root.path, reference) || PathMatching.same($0.project.runDirectory.path, reference)
+        if reference.hasPrefix("/") {
+            guard let found = try containing(reference, entries: entries) else {
+                throw ControlError(.projectNotFound, "No project contains \"\(reference)\". Known projects:", details: entries.map(\.project.name))
             }
+            return found
         }
+        let needle = reference.lowercased()
+        let matches = entries.filter { $0.project.name.lowercased() == needle }
         guard !matches.isEmpty else {
             throw ControlError(.projectNotFound, "No project matches \"\(reference)\". Known projects:", details: entries.map(\.project.name))
         }

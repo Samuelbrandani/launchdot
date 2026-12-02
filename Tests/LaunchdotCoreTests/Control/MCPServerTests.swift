@@ -128,13 +128,15 @@ final class MCPServerTests: XCTestCase {
         XCTAssertEqual(transport.requests, [.run(RunParameters(project: "isa", target: "dev", device: nil, workingDirectory: "/work/isa"))])
     }
 
-    func testCallRunWithAPathLikeProjectSendsItAsTheWorkingDirectory() async throws {
+    func testCallRunWithAPathLikeProjectSendsTheAbsolutePathAsTheProject() async throws {
         let (server, transport) = makeServer()
         _ = try await send(server, call("run", arguments: #"{"project":".","device":"pixel"}"#))
         _ = try await send(server, call("run", arguments: #"{"project":"../app"}"#))
+        _ = try await send(server, call("run", arguments: #"{"project":"/tmp/x"}"#))
         XCTAssertEqual(transport.requests, [
-            .run(RunParameters(project: nil, target: nil, device: "pixel", workingDirectory: "/work/isa")),
-            .run(RunParameters(project: nil, target: nil, device: nil, workingDirectory: "/work/app")),
+            .run(RunParameters(project: "/work/isa", target: nil, device: "pixel", workingDirectory: "/work/isa")),
+            .run(RunParameters(project: "/work/app", target: nil, device: nil, workingDirectory: "/work/isa")),
+            .run(RunParameters(project: "/tmp/x", target: nil, device: nil, workingDirectory: "/work/isa")),
         ])
     }
 
