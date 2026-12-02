@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var deviceCatalog: DeviceCatalog!
     private var deviceMonitor: DeviceDisconnectMonitor!
     private var discoverySDK: FlutterSDK?
+    private var chrome: ChromeAssembly?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         FontRegistry.registerBundled()
@@ -79,7 +80,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         dotPanel = DotPanelController(model: model)
         rebuildCatalog()
-        dotPanel.show()
+        chrome = ChromeAssembly(
+            model: model,
+            dotPanel: dotPanel,
+            catalog: { [unowned self] in self.catalog },
+            environment: environmentStore,
+            runLast: { [weak self] in await self?.runLastSelection() },
+            scanConfigurationChanged: { [weak self] in self?.rebuildCatalog() }
+        )
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
