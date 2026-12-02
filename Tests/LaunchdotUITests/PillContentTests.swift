@@ -10,7 +10,7 @@ final class PillContentTests: XCTestCase {
     func testRunningSessionShowsTargetDeviceAndEnablesControls() {
         let content = PillContent.make(session: session(.running), lastRun: nil)
         XCTAssertEqual(content.mode, .session)
-        XCTAssertEqual(content.title, "dev · iPhone 17")
+        XCTAssertEqual(content.title, "iPhone 17 · dev")
         XCTAssertNil(content.reloadText)
         XCTAssertTrue(content.canReload)
         XCTAssertTrue(content.canStop)

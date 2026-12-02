@@ -108,11 +108,13 @@ private struct SessionRowView: View {
         HStack(spacing: ChromeMetrics.rowGap) {
             MoonGlyphView(phase: phase, label: session.status.label)
             VStack(alignment: .leading, spacing: 0) {
-                Text("\(session.target.name) · \(session.device.name)")
+                Text(SessionRowText.title(deviceName: session.device.name))
                     .font(Typography.font(.body))
                     .foregroundStyle(Palette.moonlight.color)
                     .lineLimit(1)
-                Text(session.project.name)
+                    .truncationMode(.middle)
+                    .help(session.device.name)
+                Text(SessionRowText.subtitle(projectName: session.project.name, targetName: session.target.name))
                     .font(Typography.font(.label))
                     .foregroundStyle(Palette.muted.color)
                     .lineLimit(1)

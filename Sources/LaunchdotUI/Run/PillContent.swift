@@ -85,7 +85,7 @@ public struct PillContent: Equatable, Sendable {
         let isFailed = session.status == .failed
         let title = isFailed
             ? firstLine(of: session.failureSummary) ?? "Run failed"
-            : "\(session.targetName) · \(session.deviceName)"
+            : "\(session.deviceName) · \(session.targetName)"
         return PillContent(
             mode: .session,
             title: title,
