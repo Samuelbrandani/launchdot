@@ -1,0 +1,6 @@
+medium_phone
+pixel_8
+pixel_8_pro
+pixel_tablet
+Nexus 5
+tv_1080p

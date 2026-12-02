@@ -58,7 +58,7 @@ public struct PanelView: View {
         case .sessions:
             SessionsSectionView(model: model)
         case .devices:
-            EmptyView()
+            DevicesSectionView(model: model)
         case .processes:
             ProcessesSectionView(model: model)
         case .log:

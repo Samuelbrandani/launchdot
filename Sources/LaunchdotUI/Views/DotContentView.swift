@@ -20,6 +20,7 @@ struct DotContentView: View {
             .overlay(alignment: alignment) { dot }
             .overlay(alignment: alignment) { panel }
             .animation(.easeOut(duration: DotLayout.contentAnimationDuration), value: model.presentation)
+            .installDropTarget(model: model)
     }
 
     @ViewBuilder

@@ -4,6 +4,7 @@ enum AppPathComponent: String {
     case supportDirectory = "Launchdot"
     case environmentCache = "environment.json"
     case projectCache = "projects.json"
+    case deviceCache = "devices-cache.json"
 }
 
 enum LaunchEnvironmentKey: String {
@@ -25,5 +26,9 @@ enum AppPaths {
 
     static var projectCache: URL {
         supportDirectory.appendingPathComponent(AppPathComponent.projectCache.rawValue)
+    }
+
+    static var deviceCache: URL {
+        supportDirectory.appendingPathComponent(AppPathComponent.deviceCache.rawValue)
     }
 }

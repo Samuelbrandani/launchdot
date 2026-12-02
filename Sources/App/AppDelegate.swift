@@ -1,14 +1,11 @@
 import AppKit
 import LaunchdotCore
 import LaunchdotUI
+import Observation
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let defaultShell = "/bin/zsh"
-    private static let placeholderDevices = [
-        Device(id: "macos", name: "My Mac", platform: .macos, kind: .physical),
-        Device(id: "chrome", name: "Chrome", platform: .web, kind: .browser)
-    ]
 
     private var preferences: PreferencesStore!
     private var environmentStore: EnvironmentStore!
@@ -19,6 +16,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var notifier: SessionNotifier!
     private var logPruner: LogPruneScheduler!
     private var quitCoordinator: QuitCoordinator!
+    private var daemonPool: DaemonPool!
+    private var deviceCatalog: DeviceCatalog!
+    private var deviceMonitor: DeviceDisconnectMonitor!
+    private var discoverySDK: FlutterSDK?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         FontRegistry.registerBundled()
@@ -34,12 +35,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             enabledKinds: { preferences.value(for: SessionPreferences.enabledNotifications) }
         )
         let sessions = SessionStore(logDirectory: SessionLogWriter.defaultDirectory, notificationSink: notifier)
+        let daemonPool = DaemonPool(
+            environment: { await environmentStore.current() },
+            idleTimeout: DaemonPool.defaultIdleTimeout
+        )
+        let deviceCatalog = DeviceCatalog(pool: daemonPool, cacheURL: AppPaths.deviceCache)
+        let devicePanel = DevicesPanelModel(
+            flutterDevices: { deviceCatalog.devices },
+            toolbox: DeviceToolbox(environment: processEnvironment),
+            preferences: preferences,
+            history: DeviceHistoryStore(preferences: preferences),
+            clipboard: PasteboardClipboard()
+        )
         let model = AppModel(
             sessions: sessions,
             preferences: preferences,
-            devices: Self.placeholderDevices,
+            devices: deviceCatalog.devices,
             makeProvider: { FlutterProvider(environment: await environmentStore.current()) },
-            processes: ProcessMonitor(scanner: ProcessScanner(), interval: .seconds(3))
+            processes: ProcessMonitor(scanner: ProcessScanner(), interval: .seconds(3)),
+            devicePanel: devicePanel
         )
         notifier.panelOpen = { [unowned model] in model.presentation == .panel }
         self.preferences = preferences
@@ -49,6 +63,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         logPruner = LogPruneScheduler(directory: SessionLogWriter.defaultDirectory)
         logPruner.start()
         quitCoordinator = QuitCoordinator(sessions: sessions, prompt: AlertQuitPrompt())
+        self.daemonPool = daemonPool
+        self.deviceCatalog = deviceCatalog
+        deviceMonitor = DeviceDisconnectMonitor(
+            readDevices: { deviceCatalog.devices },
+            sessions: sessions,
+            notifier: notifier
+        )
+        deviceMonitor.start()
+        followDevices()
+        followDiscoveryInterest()
+        Task {
+            let environment = await environmentStore.current()
+            devicePanel.replaceToolbox(DeviceToolbox(environment: environment, recordings: devicePanel.toolbox.recordings))
+        }
         dotPanel = DotPanelController(model: model)
         rebuildCatalog()
         dotPanel.show()
@@ -90,6 +118,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await catalog.scan()
             await catalog.startWatching()
         }
+    }
+
+    private func followDevices() {
+        let devices = withObservationTracking {
+            deviceCatalog.devices
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.followDevices() }
+        }
+        model.setDevices(devices)
+    }
+
+    private func followDiscoveryInterest() {
+        let wish = withObservationTracking {
+            DiscoveryWish(
+                panelOpen: model.presentation == .panel,
+                project: model.projects.first { $0.id == model.selection.projectID }?.project
+            )
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.followDiscoveryInterest() }
+        }
+        applyDiscoveryInterest(wish)
+    }
+
+    private func applyDiscoveryInterest(_ wish: DiscoveryWish) {
+        let wanted = wish.sdk(home: FileManager.default.homeDirectoryForCurrentUser)
+        guard wanted != discoverySDK else { return }
+        if let current = discoverySDK {
+            deviceCatalog.setInterest(.panelOpen, active: false, sdk: current)
+        }
+        if let wanted {
+            deviceCatalog.setInterest(.panelOpen, active: true, sdk: wanted)
+        }
+        discoverySDK = wanted
     }
 
     private static func scanRoots(preferences: PreferencesStore, processEnvironment: [String: String]) -> [URL] {
