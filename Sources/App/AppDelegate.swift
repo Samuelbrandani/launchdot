@@ -75,7 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         followDiscoveryInterest()
         Task {
             let environment = await environmentStore.current()
-            devicePanel.replaceToolbox(DeviceToolbox(environment: environment))
+            devicePanel.replaceToolbox(DeviceToolbox(environment: environment, recordings: devicePanel.toolbox.recordings))
         }
         dotPanel = DotPanelController(model: model)
         rebuildCatalog()

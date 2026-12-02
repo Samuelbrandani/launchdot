@@ -87,7 +87,6 @@ public final class DevicesPanelModel {
 
     public func replaceToolbox(_ newToolbox: DeviceToolbox) {
         toolbox = newToolbox
-        recordingDeviceIDs = []
         bundletoolAvailable = newToolbox.isBundletoolAvailable
     }
 

@@ -124,11 +124,18 @@ final class DevicesPanelModelTests: XCTestCase {
         XCTAssertFalse(harness.model.recordingDeviceIDs.contains("R5CT20ABCDE"))
     }
 
-    func testReplacingTheToolboxForgetsRecordings() async {
+    func testReplacingTheToolboxKeepsRecordings() async {
         let harness = makeHarness()
         await harness.model.perform(.startRecording, on: simulator)
-        harness.model.replaceToolbox(DeviceToolbox(environment: [:], runner: harness.runner, locator: .everythingPresent))
-        XCTAssertTrue(harness.model.recordingDeviceIDs.isEmpty)
+        harness.model.replaceToolbox(DeviceToolbox(environment: [:], runner: harness.runner, locator: .everythingPresent, recordings: harness.model.toolbox.recordings))
+        XCTAssertTrue(harness.model.recordingDeviceIDs.contains("SIM-1"))
+        let stillRecording = await harness.model.toolbox.recordings.isRecording("SIM-1")
+        XCTAssertTrue(stillRecording)
+        await harness.model.perform(.stopRecording, on: simulator)
+        XCTAssertFalse(harness.model.recordingDeviceIDs.contains("SIM-1"))
+        let recordingAfterStop = await harness.model.toolbox.recordings.isRecording("SIM-1")
+        XCTAssertFalse(recordingAfterStop)
+        XCTAssertEqual(harness.clipboard.files.count, 1)
     }
 
     func testDestructiveActionsAskForConfirmation() {
