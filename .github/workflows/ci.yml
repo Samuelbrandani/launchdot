@@ -4,9 +4,23 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  LAUNCHDOT_SCAN_BUDGET_MS: "12"
 
 jobs:
   test:
+    if: github.event_name != 'schedule'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,7 +28,9 @@ jobs:
         run: swift --version
       - name: Test
         run: swift test
+
   app:
+    if: github.event_name != 'schedule'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,3 +40,49 @@ jobs:
         run: xcodegen generate
       - name: Build app
         run: xcodebuild -scheme Launchdot -destination 'platform=macOS' build
+
+  perf:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      APP_SCHEME: Launchdot
+      XCODE_PROJECT: Launchdot.xcodeproj
+      SOAK_SECONDS: ${{ github.event_name == 'pull_request' && '120' || '600' }}
+      SOAK_SETTLE_SECONDS: "30"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show toolchain
+        run: swift --version
+      - name: Performance tests (release)
+        env:
+          LAUNCHDOT_PERF_REPORT: ${{ github.workspace }}/build/perf/perf-verdicts.json
+        run: swift test -c release -Xswiftc -enable-testing --filter PerformanceTests
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build app (release)
+        run: >
+          xcodebuild
+          -project "$XCODE_PROJECT"
+          -scheme "$APP_SCHEME"
+          -configuration Release
+          -derivedDataPath build/derived
+          CODE_SIGNING_ALLOWED=NO
+          build
+      - name: Idle soak
+        run: Tools/idle-soak.sh "build/derived/Build/Products/Release/$APP_SCHEME.app" "$SOAK_SECONDS" "$SOAK_SETTLE_SECONDS"
+      - name: Evaluate idle soak against budgets
+        env:
+          LAUNCHDOT_IDLE_REPORT: ${{ github.workspace }}/build/idle-soak/idle-soak-report.json
+          LAUNCHDOT_PERF_REPORT: ${{ github.workspace }}/build/perf/idle-verdicts.json
+        run: swift test -c release -Xswiftc -enable-testing --filter IdleSoakReportTests
+      - name: Upload performance results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance-${{ github.run_id }}
+          path: |
+            build/perf
+            build/idle-soak
+          if-no-files-found: ignore
