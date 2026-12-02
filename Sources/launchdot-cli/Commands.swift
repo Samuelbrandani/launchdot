@@ -49,7 +49,7 @@ struct Run: AsyncParsableCommand {
     func run() async throws {
         var parameters = RunParameters(target: target, device: device, workingDirectory: CLIRunner.currentDirectory)
         if let project {
-            if let path = CLIRunner.absolutePathIfPathLike(project) {
+            if let path = PathMatching.absolutePathIfPathLike(project, relativeTo: CLIRunner.currentDirectory) {
                 parameters.workingDirectory = path
             } else {
                 parameters.project = project

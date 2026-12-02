@@ -54,10 +54,4 @@ enum CLIRunner {
     static var currentDirectory: String {
         FileManager.default.currentDirectoryPath
     }
-
-    static func absolutePathIfPathLike(_ value: String) -> String? {
-        guard value.hasPrefix(".") || value.hasPrefix("/") || value.hasPrefix("~") else { return nil }
-        let expanded = (value as NSString).expandingTildeInPath
-        return URL(fileURLWithPath: expanded, relativeTo: URL(fileURLWithPath: currentDirectory)).standardizedFileURL.path
-    }
 }

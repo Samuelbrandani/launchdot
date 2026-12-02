@@ -94,12 +94,15 @@ enum MCPToolMapping {
         case .listSessions:
             return .listSessions
         case .run:
-            return .run(RunParameters(
-                project: arguments.project,
-                target: arguments.target,
-                device: arguments.device,
-                workingDirectory: workingDirectory
-            ))
+            var parameters = RunParameters(target: arguments.target, device: arguments.device, workingDirectory: workingDirectory)
+            if let project = arguments.project {
+                if let path = PathMatching.absolutePathIfPathLike(project, relativeTo: workingDirectory) {
+                    parameters.workingDirectory = path
+                } else {
+                    parameters.project = project
+                }
+            }
+            return .run(parameters)
         case .hotReload:
             return .hotReload(SessionParameters(session: arguments.session))
         case .hotRestart:

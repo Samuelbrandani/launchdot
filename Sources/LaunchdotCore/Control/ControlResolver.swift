@@ -1,6 +1,12 @@
 import Foundation
 
-enum PathMatching {
+public enum PathMatching {
+    public static func absolutePathIfPathLike(_ value: String, relativeTo directory: String) -> String? {
+        guard value.hasPrefix(".") || value.hasPrefix("/") || value.hasPrefix("~") else { return nil }
+        let expanded = (value as NSString).expandingTildeInPath
+        return URL(fileURLWithPath: expanded, relativeTo: URL(fileURLWithPath: directory, isDirectory: true)).standardizedFileURL.path
+    }
+
     static func normalized(_ path: String) -> String {
         URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
     }
