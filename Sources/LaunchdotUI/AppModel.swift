@@ -9,6 +9,7 @@ public final class AppModel {
     public let preferences: PreferencesStore
     public let processes: ProcessMonitor
     public let activity: SessionActivityObserver
+    public let devicePanel: DevicesPanelModel
     public var activeSessionID: RunSession.ID?
     public var presentation: DotPresentation = .rest
     public var edge: ScreenEdge = .right
@@ -37,7 +38,8 @@ public final class AppModel {
         projects: [RunProjectOption] = [],
         devices: [Device] = [],
         makeProvider: @escaping @MainActor () async -> any Provider,
-        processes: ProcessMonitor? = nil
+        processes: ProcessMonitor? = nil,
+        devicePanel: DevicesPanelModel? = nil
     ) {
         self.sessions = sessions
         self.preferences = preferences
@@ -51,8 +53,19 @@ public final class AppModel {
         activity = SessionActivityObserver(sessions: sessions, assertion: ActivityAssertion())
         monitor.sessionRoots = { [unowned sessions] in sessions.processRoots }
         activity.start()
+        self.devicePanel = devicePanel ?? DevicesPanelModel(
+            flutterDevices: { [] },
+            toolbox: DeviceToolbox(environment: ProcessInfo.processInfo.environment),
+            preferences: preferences,
+            history: DeviceHistoryStore(preferences: preferences),
+            clipboard: PasteboardClipboard()
+        )
         reconcileSelection()
         refreshLastRun()
+        self.devicePanel.projectID = { [weak self] in
+            guard let self else { return nil }
+            return self.sessions.sessions.first { $0.id == self.activeSessionID }?.project.id
+        }
     }
 
     public var activeSession: RunSession? {
